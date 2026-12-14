@@ -16,6 +16,12 @@ com uma camada fina de Java (`LumeActivity` e `LumeBridge`, só onde o Android e
 A spec `openspec/specs/design-system/` é a regra visual: tokens, tipografia, medidas, componentes, foco e movimento.
 Leia antes de criar ou alterar qualquer tela; valores em `themes/lume/theme.css`; divergiu, atualize a spec no mesmo change.
 
+**Regra firme do autor: todo elemento novo usa o componente do design system feito para o seu papel.** Ação é botão
+(`.button`, `.button-secondary`, `.button-danger`); escolha entre opções é chip; liga/desliga é chave; navegação é
+`.settings-item`. Não use um componente com outro papel (ex.: chip sozinho fazendo de botão) nem embrulhe um controle em
+caixa ou rótulo que não acrescentam nada (ex.: `.editor-row` em volta de um botão solto). Se nenhum componente serve,
+pare e proponha ao autor, com as opções e capturas, antes de criar um padrão novo.
+
 ## Estado
 
 A `main` está na versão da última tag (`git tag`); o histórico das changes mescladas fica em `openspec/changes/archive/`. Remoto: `origin` (GitHub `douglaspands/lume-tv-launcher`).
