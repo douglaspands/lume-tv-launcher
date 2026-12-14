@@ -1007,10 +1007,13 @@ fn editor_fits_six_cards_per_line_with_no_horizontal_overflow() {
     // Row 4 is favorites dock shape (Redondo | Quadrado | Retangular)
     assert_eq!(rows[4].items.len(), 3);
     assert_eq!(rows[4].items[0].id, SHAPE_ROUND);
-    // Row 5 is the first line of 6 cards * 3 buttons = 18 buttons
-    assert_eq!(rows[5].items.len(), 18);
-    // Row 6 is the second line of 6 cards * 3 buttons = 18 buttons
+    // Row 5 is the picture frame's idle time (off by default: its only row)
+    assert_eq!(rows[5].items.len(), 5);
+    assert_eq!(rows[5].items[0].id, editor::FRAME_AFTER_BASE);
+    // Row 6 is the first line of 6 cards * 3 buttons = 18 buttons
     assert_eq!(rows[6].items.len(), 18);
+    // Row 7 is the second line of 6 cards * 3 buttons = 18 buttons
+    assert_eq!(rows[7].items.len(), 18);
 }
 
 fn images(list: &DisplayList) -> usize {
@@ -1375,12 +1378,15 @@ fn down_from_the_favorites_goes_to_done_and_restore_is_to_its_left() {
     assert_eq!(rig.focused(), Some(NAV_ALIGN_LEFT));
     rig.press(Key::Down);
     assert_eq!(rig.focused(), Some(SHAPE_ROUND));
+    // Then the picture frame panel, on its active chip ("Desligado").
+    rig.press(Key::Down);
+    assert_eq!(rig.focused(), Some(editor::FRAME_AFTER_BASE));
     // Down goes to the favorite cards.
     rig.press(Key::Down);
     assert!(
         rig.focused()
             .is_some_and(|id| (FAVORITE_BUTTON_BASE..ADD_APP_BASE).contains(&id)),
-        "the cards come after favorites shape"
+        "the cards come after the picture frame panel"
     );
     // Down from the cards goes to the "Add app" chips.
     rig.press(Key::Down);
@@ -4787,5 +4793,515 @@ mod nav_modes {
             .flat_map(|r| &r.items)
             .filter(|i| (ADD_APP_BASE..CONFIRM_RESTORE).contains(&i.id))
             .all(|i| !i.enabled));
+    }
+}
+
+mod frame_mode {
+    use super::*;
+    use crate::home::config::{FrameAfter, FrameClock, FrameClockPosition, TablessMode};
+    use crate::render::Cmd;
+
+    const MINUTE: u64 = 60_000;
+
+    /// A rig with the picture frame after `after` and the clock `clock`.
+    fn rig_with(after: FrameAfter, clock: FrameClock) -> Rig {
+        let mut rig = Rig::new();
+        rig.app.config.frame.after = after;
+        rig.app.config.frame.clock = clock;
+        rig.frame();
+        rig
+    }
+
+    /// Waits for the picture frame and the end of its fade.
+    fn enter(rig: &mut Rig) {
+        rig.advance(MINUTE);
+        assert!(rig.app.frame_active(), "the picture frame started");
+        rig.advance(700);
+        assert_eq!(rig.app.frame, frame::FrameState::On);
+    }
+
+    fn glyphs(list: &DisplayList) -> usize {
+        list.cmds()
+            .iter()
+            .filter(|c| matches!(c, Cmd::Glyph { .. }))
+            .count()
+    }
+
+    #[test]
+    fn the_count_ends_on_the_idle_home_screen() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.press(Key::Right);
+        let pressed = rig.now - 100;
+        assert_eq!(rig.app.frame_deadline(), Some(pressed + MINUTE));
+        rig.advance(MINUTE - 200);
+        assert!(!rig.app.frame_active(), "not yet");
+        rig.advance(100);
+        assert!(rig.app.frame_active());
+    }
+
+    #[test]
+    fn a_key_restarts_the_count() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.advance(50_000);
+        rig.press(Key::Right);
+        rig.advance(MINUTE - 1_000);
+        assert!(!rig.app.frame_active(), "one minute counts from the key");
+        rig.advance(1_000);
+        assert!(rig.app.frame_active());
+    }
+
+    #[test]
+    fn off_never_starts() {
+        let mut rig = rig_with(FrameAfter::Off, FrameClock::Hidden);
+        assert_eq!(rig.app.frame_deadline(), None);
+        rig.advance(60 * MINUTE);
+        assert!(!rig.app.frame_active());
+    }
+
+    #[test]
+    fn not_with_the_menu_open_nor_on_other_screens() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        open_dock_menu(&mut rig, 0);
+        assert!(rig.app.menu_is_open());
+        assert_eq!(rig.app.frame_deadline(), None);
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active(), "the menu is open");
+        // Closed (after its fade), the count starts again.
+        rig.press(Key::Back);
+        rig.advance(300);
+        assert!(!rig.app.menu_is_open());
+        rig.advance(MINUTE - 1_000);
+        assert!(!rig.app.frame_active());
+        rig.advance(1_000);
+        assert!(rig.app.frame_active());
+
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        open_apps(&mut rig);
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active(), "Apps");
+
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        open_settings(&mut rig);
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active(), "settings");
+
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        open_editor(&mut rig);
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active(), "editor");
+    }
+
+    #[test]
+    fn not_on_the_grid_of_the_tabless_modes() {
+        // `Descer`: the grid is the Apps screen.
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.app.config.tabs_visible = false;
+        rig.app.config.tabless_mode = TablessMode::Slide;
+        rig.frame();
+        rig.press(Key::Down);
+        assert_eq!(rig.app.screen(), &Screen::Main(Tab::Apps));
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active());
+
+        // `Espiada`: the grid shares the Home screen; only the dock stage counts.
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.app.config.tabs_visible = false;
+        rig.app.config.tabless_mode = TablessMode::Peek;
+        rig.frame();
+        rig.press(Key::Down);
+        rig.advance(500);
+        assert_eq!(rig.app.screen(), &Screen::Main(Tab::Home));
+        assert!(rig.focused().is_some_and(|id| id >= ids::GRID_BASE));
+        rig.advance(30 * MINUTE);
+        assert!(!rig.app.frame_active(), "the grid of Peek");
+        rig.press(Key::Up);
+        rig.advance(500);
+        rig.advance(MINUTE);
+        assert!(rig.app.frame_active(), "back on the dock of Peek");
+    }
+
+    #[test]
+    fn idle_the_loop_wakes_only_for_the_minute_and_the_deadline() {
+        let mut rig = rig_with(FrameAfter::Min30, FrameClock::Hidden);
+        rig.press(Key::Right);
+        rig.advance(1_000);
+        let start = rig.now - 1_100;
+        // The minute comes first, then the minute again..., and the deadline at 30 minutes.
+        assert_eq!(
+            rig.app.next_deadline(rig.now),
+            Some(rig.now + rig.app.clock.millis_to_next_minute())
+        );
+        assert_eq!(rig.app.frame_deadline(), Some(start + 30 * MINUTE));
+        rig.now = start + 30 * MINUTE - 10;
+        rig.frame();
+        assert_eq!(rig.app.next_deadline(rig.now), Some(start + 30 * MINUTE));
+    }
+
+    #[test]
+    fn the_hidden_clock_frame_never_asks_for_a_frame() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        enter(&mut rig);
+        assert_eq!(rig.app.next_deadline(rig.now), None);
+        // With a clock, only the minute.
+        rig.app.config.frame.clock = FrameClock::Cycle;
+        assert_eq!(
+            rig.app.next_deadline(rig.now),
+            Some(rig.now + rig.app.clock.millis_to_next_minute())
+        );
+    }
+
+    #[test]
+    fn ok_wakes_without_opening_the_app() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        focus_on(&mut rig, ids::FAVORITE_BASE + 1);
+        enter(&mut rig);
+        assert!(rig.press(Key::Ok).is_empty(), "nothing opens");
+        assert_eq!(rig.focused(), Some(ids::FAVORITE_BASE + 1));
+        rig.advance(300);
+        assert!(!rig.app.frame_active());
+        // The next key acts as always.
+        let effects = rig.press(Key::Ok);
+        assert!(matches!(effects.first(), Some(Effect::OpenApp { .. })));
+    }
+
+    #[test]
+    fn an_arrow_wakes_without_moving_the_focus() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        focus_on(&mut rig, ids::FAVORITE_BASE + 2);
+        enter(&mut rig);
+        rig.press(Key::Right);
+        assert_eq!(rig.focused(), Some(ids::FAVORITE_BASE + 2));
+    }
+
+    #[test]
+    fn home_wakes_keeping_the_focus_and_the_second_home_goes_to_the_start() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        focus_on(&mut rig, ids::FAVORITE_BASE + 3);
+        assert_eq!(rig.focused(), Some(ids::FAVORITE_BASE + 3));
+        enter(&mut rig);
+        rig.press(Key::Home);
+        rig.advance(300);
+        assert_eq!(rig.focused(), Some(ids::FAVORITE_BASE + 3));
+        rig.press(Key::Home);
+        assert_eq!(rig.focused(), Some(ids::FAVORITE_BASE));
+    }
+
+    #[test]
+    fn back_during_the_fade_out_is_not_run() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.advance(MINUTE);
+        rig.advance(200);
+        assert_eq!(rig.app.frame, frame::FrameState::FadingOut);
+        let halfway = rig.app.ui_opacity();
+        assert!(halfway > 0.0 && halfway < 1.0, "{halfway}");
+        // Back would go to the top bar or do nothing: here it only brings the interface back,
+        // from where it was.
+        let focused = rig.focused();
+        let effects = rig.app.handle_key(Key::Back, rig.now);
+        assert!(effects.is_empty());
+        assert_eq!(rig.app.frame, frame::FrameState::FadingIn);
+        assert!((rig.app.ui_opacity() - halfway).abs() < 0.01);
+        rig.advance(300);
+        assert_eq!(rig.focused(), focused);
+        assert_eq!(rig.app.ui_opacity(), 1.0);
+        assert_eq!(rig.app.frame, frame::FrameState::Off);
+    }
+
+    #[test]
+    fn mapped_and_unused_keycodes_wake_it_too() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        enter(&mut rig);
+        // A code lume does not use.
+        assert!(rig.app.handle_keycode(9999, rig.now).is_empty());
+        assert!(!rig.app.frame_active());
+        rig.advance(300);
+        enter(&mut rig);
+        // The inputs key leaves lume normally; here it only wakes the interface.
+        assert!(rig.app.handle_keycode(178, rig.now).is_empty());
+        assert!(!rig.app.frame_active());
+    }
+
+    #[test]
+    fn sleeping_ends_it_and_waking_restarts_the_count() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        enter(&mut rig);
+        rig.app.went_to_background();
+        assert!(!rig.app.frame_active());
+        assert_eq!(rig.app.ui_opacity(), 1.0);
+        rig.advance(10 * MINUTE);
+        rig.app.came_to_foreground();
+        // Past the splash.
+        for _ in 0..40 {
+            rig.advance(100);
+        }
+        assert!(!rig.app.in_splash());
+        assert_eq!(rig.app.ui_opacity(), 1.0, "the interface is on screen");
+        let deadline = rig.app.frame_deadline().expect("counting");
+        assert!(deadline > rig.now && deadline <= rig.now + MINUTE);
+    }
+
+    #[test]
+    fn in_the_frame_only_the_wallpaper_and_the_clock_are_drawn() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        let home = rig.frame();
+        assert!(glyphs(&home) > 0, "the top bar has text");
+        enter(&mut rig);
+        let list = rig.frame();
+        assert_eq!(
+            list.cmds().len(),
+            rig.app.content_start,
+            "only the wallpaper"
+        );
+
+        rig.app.config.frame.clock = FrameClock::Fixed;
+        let list = rig.frame();
+        let extra = &list.cmds()[rig.app.content_start..];
+        assert!(!extra.is_empty());
+        assert!(
+            extra.iter().all(|c| matches!(c, Cmd::Glyph { .. })),
+            "only the glyphs of the clock and its shadow"
+        );
+    }
+
+    #[test]
+    fn the_cycling_clock_moves_a_corner_clockwise_at_each_minute() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Cycle);
+        let here = rig.app.frame_clock_position().unwrap();
+        rig.app.clock.unix_secs += 60;
+        let next = rig.app.frame_clock_position().unwrap();
+        let corners = FrameClockPosition::CYCLE;
+        let i = corners.iter().position(|c| *c == here).unwrap();
+        assert_eq!(next, corners[(i + 1) % 4]);
+        // Seconds within the same minute do not move it.
+        rig.app.clock.unix_secs += 59 - rig.app.clock.unix_secs % 60;
+        assert_eq!(rig.app.frame_clock_position(), Some(next));
+        rig.app.config.frame.clock = FrameClock::Fixed;
+        rig.app.config.frame.position = FrameClockPosition::BottomRight;
+        assert_eq!(
+            rig.app.frame_clock_position(),
+            Some(FrameClockPosition::BottomRight)
+        );
+        rig.app.config.frame.clock = FrameClock::Hidden;
+        assert_eq!(rig.app.frame_clock_position(), None);
+    }
+
+    #[test]
+    fn the_date_in_words_follows_the_language() {
+        // 2026-12-13, a Sunday.
+        let mut rig = Rig::new();
+        rig.app.clock.unix_secs = 20_800 * 86_400 + 12 * 3600;
+        assert_eq!(rig.app.frame_date_text(), "domingo, 13 de dezembro");
+        rig.app.translator = Translator::new(&["en"]);
+        assert_eq!(rig.app.frame_date_text(), "Sunday, December 13");
+        rig.app.translator = Translator::new(&["ru"]);
+        assert_eq!(rig.app.frame_date_text(), "воскресенье, 13 декабря");
+    }
+}
+
+mod frame_editor {
+    use super::*;
+    use crate::home::config::{FrameAfter, FrameClock, FrameClockPosition, FrameSettings};
+    use editor::{
+        FRAME_AFTER_BASE, FRAME_CLOCK_BASE, FRAME_DATE, FRAME_POSITION_BASE, FRAME_PREVIEW,
+    };
+
+    const MIN5: FocusId = FRAME_AFTER_BASE + 2;
+    const FIXED: FocusId = FRAME_CLOCK_BASE + 1;
+
+    fn has(rig: &Rig, id: FocusId) -> bool {
+        rig.app
+            .focus
+            .rows()
+            .iter()
+            .any(|row| row.items.iter().any(|item| item.id == id))
+    }
+
+    #[test]
+    fn off_by_default_with_only_the_idle_time_row() {
+        let mut rig = Rig::new();
+        open_editor(&mut rig);
+        assert!(has(&rig, FRAME_AFTER_BASE));
+        assert!(!has(&rig, FRAME_CLOCK_BASE));
+        assert!(!has(&rig, FRAME_POSITION_BASE));
+        assert!(!has(&rig, FRAME_DATE));
+        assert!(!has(&rig, FRAME_PREVIEW), "no preview while off");
+    }
+
+    #[test]
+    fn ok_on_a_time_applies_saves_and_shows_the_clock_rows() {
+        let mut rig = Rig::new();
+        open_editor(&mut rig);
+        let effects = press_on(&mut rig, MIN5);
+        assert_eq!(effects, [Effect::SaveConfig]);
+        assert_eq!(rig.app.config.frame.after, FrameAfter::Min5);
+        assert!(has(&rig, FRAME_CLOCK_BASE));
+        assert!(!has(&rig, FRAME_DATE), "the clock is hidden");
+        // The count starts again with the new time (from the key).
+        assert_eq!(rig.app.config.frame.after.millis(), Some(300_000));
+        assert!(press_on(&mut rig, MIN5).is_empty(), "already chosen");
+    }
+
+    #[test]
+    fn the_clock_choices_show_and_hide_their_rows_and_keep_what_was_chosen() {
+        let mut rig = Rig::new();
+        open_editor(&mut rig);
+        press_on(&mut rig, MIN5);
+        press_on(&mut rig, FIXED);
+        assert!(has(&rig, FRAME_POSITION_BASE) && has(&rig, FRAME_DATE));
+        // "Sup. dir." is active by default.
+        assert_eq!(rig.app.config.frame.position, FrameClockPosition::TopRight);
+        press_on(&mut rig, FRAME_POSITION_BASE + 3);
+        press_on(&mut rig, FRAME_DATE);
+        assert_eq!(
+            rig.app.config.frame,
+            FrameSettings {
+                after: FrameAfter::Min5,
+                clock: FrameClock::Fixed,
+                position: FrameClockPosition::BottomLeft,
+                date: true,
+            }
+        );
+        // Cycling: no position, the date stays.
+        press_on(&mut rig, FRAME_CLOCK_BASE + 2);
+        assert!(!has(&rig, FRAME_POSITION_BASE) && has(&rig, FRAME_DATE));
+        // Hidden: neither; the focus stays on the chip chosen.
+        press_on(&mut rig, FRAME_CLOCK_BASE);
+        assert!(!has(&rig, FRAME_POSITION_BASE) && !has(&rig, FRAME_DATE));
+        assert_eq!(rig.focused(), Some(FRAME_CLOCK_BASE));
+        // Off: only the first row; the choices are kept and come back with it.
+        press_on(&mut rig, FIXED);
+        press_on(&mut rig, FRAME_AFTER_BASE);
+        assert_eq!(rig.focused(), Some(FRAME_AFTER_BASE));
+        assert!(!has(&rig, FRAME_CLOCK_BASE));
+        assert_eq!(
+            rig.app.config.frame.position,
+            FrameClockPosition::BottomLeft
+        );
+        assert!(rig.app.config.frame.date);
+        press_on(&mut rig, MIN5);
+        assert!(has(&rig, FRAME_POSITION_BASE) && has(&rig, FRAME_DATE));
+    }
+
+    #[test]
+    fn the_focus_goes_through_the_panel_between_appearance_and_favorites() {
+        let mut rig = Rig::new();
+        rig.app.config.frame = FrameSettings {
+            after: FrameAfter::Min1,
+            clock: FrameClock::Fixed,
+            ..FrameSettings::default()
+        };
+        open_editor(&mut rig);
+        focus_on(&mut rig, SHAPE_ROUND);
+        rig.press(Key::Down);
+        assert_eq!(
+            rig.focused(),
+            Some(FRAME_AFTER_BASE + 1),
+            "on the active chip"
+        );
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(FIXED));
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(FRAME_POSITION_BASE + 1), "Sup. dir.");
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(FRAME_DATE));
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(FRAME_PREVIEW));
+        rig.press(Key::Down);
+        let card = rig.focused().unwrap();
+        assert!((FAVORITE_BUTTON_BASE..ADD_APP_BASE).contains(&card));
+        // Up from the first card: the last row of the panel, the preview.
+        rig.press(Key::Up);
+        assert_eq!(rig.focused(), Some(FRAME_PREVIEW));
+
+        // With the clock hidden the preview comes right after the clock's row.
+        let mut rig = Rig::new();
+        rig.app.config.frame.after = FrameAfter::Min1;
+        open_editor(&mut rig);
+        focus_on(&mut rig, FRAME_CLOCK_BASE);
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(FRAME_PREVIEW));
+        rig.press(Key::Down);
+        assert!(rig.focused().is_some_and(|id| id >= FAVORITE_BUTTON_BASE));
+        rig.press(Key::Up);
+        assert_eq!(rig.focused(), Some(FRAME_PREVIEW));
+    }
+
+    #[test]
+    fn show_previews_the_frame_and_any_key_brings_the_editor_back() {
+        let mut rig = Rig::new();
+        rig.app.config.frame.after = FrameAfter::Min30;
+        open_editor(&mut rig);
+        let scroll = {
+            focus_on(&mut rig, FRAME_PREVIEW);
+            rig.advance(1000);
+            rig.app.scroll_y
+        };
+        assert!(
+            press_on(&mut rig, FRAME_PREVIEW).is_empty(),
+            "nothing saved"
+        );
+        assert!(rig.app.frame_active(), "at once, without the 30 min");
+        rig.advance(700);
+        assert_eq!(rig.app.frame, frame::FrameState::On);
+        let list = rig.frame();
+        assert_eq!(
+            list.cmds().len(),
+            rig.app.content_start,
+            "only the wallpaper: the clock is hidden"
+        );
+        // With a clock, its glyphs only.
+        rig.app.config.frame.clock = FrameClock::Fixed;
+        let list = rig.frame();
+        let extra = &list.cmds()[rig.app.content_start..];
+        assert!(!extra.is_empty());
+        assert!(extra
+            .iter()
+            .all(|c| matches!(c, crate::render::Cmd::Glyph { .. })));
+
+        // Back only ends the preview: the editor stays, with its scroll and focus.
+        rig.press(Key::Back);
+        assert_eq!(rig.app.screen, Screen::Editor);
+        assert!(!rig.app.frame_active());
+        rig.advance(300);
+        assert_eq!(rig.app.frame, frame::FrameState::Off);
+        assert_eq!(rig.focused(), Some(FRAME_PREVIEW));
+        assert_eq!(rig.app.scroll_y, scroll);
+        let list = rig.frame();
+        assert!(
+            list.cmds().len() > rig.app.content_start,
+            "the editor is back"
+        );
+        // The next key acts in the editor again.
+        rig.press(Key::Back);
+        assert_ne!(rig.app.screen, Screen::Editor);
+    }
+
+    #[test]
+    fn leaving_the_screen_ends_the_preview() {
+        let mut rig = Rig::new();
+        rig.app.config.frame.after = FrameAfter::Min1;
+        open_editor(&mut rig);
+        press_on(&mut rig, FRAME_PREVIEW);
+        rig.advance(700);
+        assert!(rig.app.frame_active());
+        rig.app.went_to_background();
+        assert!(!rig.app.frame_active());
+        assert!(!rig.app.frame_preview);
+        assert_eq!(rig.app.ui_opacity(), 1.0);
+    }
+
+    #[test]
+    fn restoring_the_defaults_turns_it_off() {
+        let mut rig = Rig::new();
+        rig.app.config.frame = FrameSettings {
+            after: FrameAfter::Min10,
+            clock: FrameClock::Cycle,
+            position: FrameClockPosition::Center,
+            date: true,
+        };
+        open_editor(&mut rig);
+        press_on(&mut rig, RESTORE);
+        press_on(&mut rig, CONFIRM_RESTORE);
+        assert_eq!(rig.app.config.frame, FrameSettings::default());
     }
 }

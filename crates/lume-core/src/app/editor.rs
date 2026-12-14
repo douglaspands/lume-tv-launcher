@@ -3,7 +3,10 @@
 use super::page::{self, LEFT, WIDTH};
 use super::painter::{fade, Painter};
 use super::{Anim, Effect, LumeApp, PendingFocus, Screen, Tab};
-use crate::home::config::{DockIconShape, HomeConfig, TablessMode, TabsAlign, MAX_FAVORITES};
+use crate::home::config::{
+    DockIconShape, FrameAfter, FrameClock, FrameClockPosition, HomeConfig, TablessMode, TabsAlign,
+    MAX_FAVORITES,
+};
 use crate::i18n::{Arg, PluralId, StringId};
 use crate::icons;
 use crate::render::Rect;
@@ -34,6 +37,14 @@ pub const NAV_MODE_DOCK: FocusId = 4322;
 pub const SHAPE_ROUND: FocusId = 4330;
 pub const SHAPE_SQUARE: FocusId = 4331;
 pub const SHAPE_BANNER: FocusId = 4332;
+/// The picture frame panel: the idle time chips (in the order of `FrameAfter::ALL`), the clock
+/// chips (`FrameClock::ALL`), the position chips (`FrameClockPosition::ALL`) and the date switch.
+pub const FRAME_AFTER_BASE: FocusId = 4340;
+pub const FRAME_CLOCK_BASE: FocusId = 4350;
+pub const FRAME_POSITION_BASE: FocusId = 4360;
+pub const FRAME_DATE: FocusId = 4370;
+/// The "Show" button of the picture frame panel: a preview of the frame with the choices made.
+pub const FRAME_PREVIEW: FocusId = 4380;
 
 fn accent_index(color: AccentColor) -> usize {
     AccentColor::ALL
@@ -106,6 +117,13 @@ const FIRST_CARDS_DEPTH: f32 = 540.0;
 const BUTTON_MIN_WIDTH: f32 = 160.0;
 /// Space between the favorites panel and the buttons under it.
 const BUTTONS_GAP: f32 = 24.0;
+/// The picture frame panel: the heading's line, and the gap from it to the first row.
+const FRAME_HEADING_HEIGHT: f32 = 24.0;
+const FRAME_HEADING_GAP: f32 = 24.0;
+/// The on/off switch of the date row.
+const SWITCH_WIDTH: f32 = 48.0;
+const SWITCH_HEIGHT: f32 = 28.0;
+const SWITCH_KNOB: f32 = 20.0;
 
 /// The buttons of the design system (see the `design-system` spec).
 #[derive(Clone, Copy)]
@@ -218,6 +236,7 @@ impl LumeApp {
 
         let wp_top = TOP;
         let panel_top = self.wallpaper_section(p, &mut layout, wp_top, scroll_y, draw);
+        let panel_top = self.frame_panel(p, &mut layout, panel_top, scroll_y, draw);
         let y = self.favorites_panel(p, &mut layout, panel_top, scroll_y, draw);
 
         // "Restore defaults" at the left, on the line under the panel. The "Done" button is
@@ -260,6 +279,276 @@ impl LumeApp {
             layout.rects.extend(dialog.1);
         }
         layout
+    }
+
+    /// The picture frame ("Modo quadro"): the idle time and, when it is on, the clock, its place
+    /// (when fixed) and the date (when there is a clock). Returns where the next panel starts.
+    fn frame_panel(
+        &mut self,
+        p: &mut Painter,
+        layout: &mut Layout,
+        top: f32,
+        scroll_y: f32,
+        draw: bool,
+    ) -> f32 {
+        let t = self.translator;
+        let frame = self.config.frame;
+        let inner_left = LEFT + PANEL_PADDING_X;
+        let inner_width = WIDTH - 2.0 * PANEL_PADDING_X;
+        let heading_y = top + PANEL_PADDING_Y;
+        let mut row_y = heading_y + FRAME_HEADING_HEIGHT + FRAME_HEADING_GAP;
+        let mut next_row = || {
+            let rect = Rect::new(inner_left, row_y, inner_width, ROW_HEIGHT);
+            row_y += ROW_HEIGHT + EDITOR_ROW_GAP;
+            rect
+        };
+
+        // (label, chips, the active chip) of each row of chips.
+        type Chips = Vec<(FocusId, String, bool)>;
+        let mut rows: Vec<(Rect, String, Chips, FocusId)> = Vec::new();
+        let after_chips = FrameAfter::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, after)| {
+                let label = match after.millis() {
+                    None => t.get(StringId::EditorFrameOff).into_owned(),
+                    Some(ms) => t.format(
+                        StringId::EditorFrameMinutes,
+                        &[Arg::Int((ms / 60_000) as i64)],
+                    ),
+                };
+                (
+                    FRAME_AFTER_BASE + i as FocusId,
+                    label,
+                    *after == frame.after,
+                )
+            })
+            .collect();
+        let index_of = |all: &[FrameAfter]| all.iter().position(|a| *a == frame.after);
+        rows.push((
+            next_row(),
+            t.get(StringId::EditorFrameAfter).into_owned(),
+            after_chips,
+            FRAME_AFTER_BASE + index_of(&FrameAfter::ALL).unwrap_or(0) as FocusId,
+        ));
+        let on = frame.after != FrameAfter::Off;
+        if on {
+            let names = [
+                StringId::EditorFrameClockHidden,
+                StringId::EditorFrameClockFixed,
+                StringId::EditorFrameClockCycle,
+            ];
+            let chips = FrameClock::ALL
+                .iter()
+                .zip(names)
+                .enumerate()
+                .map(|(i, (clock, name))| {
+                    (
+                        FRAME_CLOCK_BASE + i as FocusId,
+                        t.get(name).into_owned(),
+                        *clock == frame.clock,
+                    )
+                })
+                .collect();
+            let active = FrameClock::ALL.iter().position(|c| *c == frame.clock);
+            rows.push((
+                next_row(),
+                t.get(StringId::EditorFrameClock).into_owned(),
+                chips,
+                FRAME_CLOCK_BASE + active.unwrap_or(0) as FocusId,
+            ));
+        }
+        if on && frame.clock == FrameClock::Fixed {
+            let names = [
+                StringId::EditorFramePosTl,
+                StringId::EditorFramePosTr,
+                StringId::EditorFramePosC,
+                StringId::EditorFramePosBl,
+                StringId::EditorFramePosBr,
+            ];
+            let chips = FrameClockPosition::ALL
+                .iter()
+                .zip(names)
+                .enumerate()
+                .map(|(i, (position, name))| {
+                    (
+                        FRAME_POSITION_BASE + i as FocusId,
+                        t.get(name).into_owned(),
+                        *position == frame.position,
+                    )
+                })
+                .collect();
+            let active = FrameClockPosition::ALL
+                .iter()
+                .position(|c| *c == frame.position);
+            rows.push((
+                next_row(),
+                t.get(StringId::EditorFramePosition).into_owned(),
+                chips,
+                FRAME_POSITION_BASE + active.unwrap_or(0) as FocusId,
+            ));
+        }
+        let date_row = (on && frame.clock != FrameClock::Hidden).then(&mut next_row);
+        let preview_row = on.then(&mut next_row);
+        let panel_bottom = row_y - EDITOR_ROW_GAP + PANEL_PADDING_Y;
+        let panel = Rect::new(LEFT, top, WIDTH, panel_bottom - top);
+
+        let mut placed = Vec::with_capacity(rows.len());
+        for (rect, label, options, active) in rows {
+            let chips = self.layout_option_chips(p, rect, &options);
+            let mut items = Vec::with_capacity(chips.len());
+            for &(id, chip, _) in &chips {
+                layout.rects.insert(id, chip);
+                items.push(Focusable::new(id, chip));
+            }
+            layout.rows.push(
+                Row::new(items)
+                    .with_entry_down(active)
+                    .with_entry_up(active),
+            );
+            placed.push((rect, label, options, chips));
+        }
+        let switch = date_row.map(|rect| {
+            let switch = Rect::new(
+                rect.right() - ROW_PADDING_X - SWITCH_WIDTH,
+                rect.y + (ROW_HEIGHT - SWITCH_HEIGHT) / 2.0,
+                SWITCH_WIDTH,
+                SWITCH_HEIGHT,
+            );
+            layout.rects.insert(FRAME_DATE, switch);
+            layout.row(vec![Focusable::new(FRAME_DATE, switch)]);
+            (rect, switch)
+        });
+        // "Show" is an action, not a choice: a secondary button (`.button-secondary`), alone in a
+        // row slot (no box, no label), centered in it and ending where the chips end.
+        let preview = preview_row.map(|rect| {
+            let label = t.get(StringId::EditorFramePreviewShow).into_owned();
+            let style = p.style(|t| &t.button_secondary, StateFlags::NONE);
+            let width = (p.measure(&label, &style) + 2.0 * 28.0).max(BUTTON_MIN_WIDTH);
+            let button = Rect::new(
+                rect.right() - ROW_PADDING_X - width,
+                rect.y + (ROW_HEIGHT - BUTTON_HEIGHT) / 2.0,
+                width,
+                BUTTON_HEIGHT,
+            );
+            layout.rects.insert(FRAME_PREVIEW, button);
+            layout.row(vec![Focusable::new(FRAME_PREVIEW, button)]);
+            (rect, button, label)
+        });
+
+        let view_height = p.display.visible_rect().bottom().max(720.0);
+        let visible = panel.translate(0.0, -scroll_y);
+        if !draw
+            || self.editor.confirm
+            || visible.bottom() < -32.0
+            || visible.y > view_height + 32.0
+        {
+            return panel_bottom + BUTTONS_GAP;
+        }
+        let style = p.style(|t| &t.panel, StateFlags::NONE);
+        p.draw_box(visible, &style);
+        let heading = t.get(StringId::EditorFrameMode).to_uppercase();
+        let heading_style = p.style(|t| &t.card_heading, StateFlags::NONE);
+        p.text.draw(
+            p.list,
+            &heading,
+            inner_left,
+            heading_y + 17.0 - scroll_y,
+            &Painter::text_style(&heading_style),
+            p.primary_on_dark(),
+        );
+        for (rect, label, options, chips) in placed {
+            self.draw_option_row(
+                p,
+                rect.translate(0.0, -scroll_y),
+                &label,
+                &options,
+                &chips,
+                scroll_y,
+            );
+        }
+        if let Some((rect, switch)) = switch {
+            let row_style = p.style(|t| &t.editor_row, StateFlags::NONE);
+            let rect = rect.translate(0.0, -scroll_y);
+            p.draw_box(rect, &row_style);
+            let label = Rect::new(
+                rect.x + ROW_PADDING_X,
+                rect.y,
+                switch.x - rect.x - 2.0 * ROW_PADDING_X,
+                rect.h,
+            );
+            p.text(
+                &t.get(StringId::EditorFrameDate),
+                label,
+                Align::Start,
+                &row_style,
+            );
+            let progress = self.focus_progress(FRAME_DATE);
+            self.draw_switch(p, switch.translate(0.0, -scroll_y), frame.date, progress);
+        }
+        // The button stands alone in its slot, without a row box or label around it.
+        if let Some((_, button, label)) = preview {
+            self.draw_button(
+                p,
+                button.translate(0.0, -scroll_y),
+                &label,
+                FRAME_PREVIEW,
+                ButtonKind::Secondary,
+            );
+        }
+        panel_bottom + BUTTONS_GAP
+    }
+
+    /// An on/off switch: a pill in `--primary` when on, with its knob at the end it points to.
+    fn draw_switch(&mut self, p: &mut Painter, rect: Rect, on: bool, progress: f32) {
+        let radius = rect.h / 2.0;
+        let (track, knob) = if on {
+            (p.primary(), p.on_primary())
+        } else {
+            (vars::CONTROL, vars::TEXT_MUTED)
+        };
+        p.list.fill(rect, radius, Paint::Solid(track));
+        let inset = (rect.h - SWITCH_KNOB) / 2.0;
+        let knob_x = if on {
+            rect.right() - inset - SWITCH_KNOB
+        } else {
+            rect.x + inset
+        };
+        p.list.fill(
+            Rect::new(knob_x, rect.y + inset, SWITCH_KNOB, SWITCH_KNOB),
+            SWITCH_KNOB / 2.0,
+            Paint::Solid(knob),
+        );
+        self.draw_focus_ring(p, rect, radius, progress);
+    }
+
+    /// OK on a control of the picture frame panel: applies and saves the choice at once.
+    fn activate_frame(&mut self, id: FocusId) -> Option<Vec<Effect>> {
+        let mut frame = self.config.frame;
+        let pick = |base: FocusId, len: usize| {
+            (base..base + len as FocusId)
+                .contains(&id)
+                .then(|| (id - base) as usize)
+        };
+        if let Some(i) = pick(FRAME_AFTER_BASE, FrameAfter::ALL.len()) {
+            frame.after = FrameAfter::ALL[i];
+        } else if let Some(i) = pick(FRAME_CLOCK_BASE, FrameClock::ALL.len()) {
+            frame.clock = FrameClock::ALL[i];
+        } else if let Some(i) = pick(FRAME_POSITION_BASE, FrameClockPosition::ALL.len()) {
+            frame.position = FrameClockPosition::ALL[i];
+        } else if id == FRAME_DATE {
+            frame.date = !frame.date;
+        } else if id == FRAME_PREVIEW {
+            self.start_frame_preview(self.now_ms);
+            return Some(vec![]);
+        } else {
+            return None;
+        }
+        if frame == self.config.frame {
+            return Some(vec![]);
+        }
+        self.config.frame = frame;
+        Some(vec![Effect::SaveConfig])
     }
 
     /// The favorites: order, remove, and add.
@@ -1568,6 +1857,9 @@ impl LumeApp {
     // ---- actions ----------------------------------------------------------------------------
 
     pub(super) fn activate_editor(&mut self, id: FocusId) -> Vec<Effect> {
+        if let Some(effects) = self.activate_frame(id) {
+            return effects;
+        }
         let save = vec![Effect::SaveConfig];
         if let Some(accent) = accent_for_id(id) {
             let changed = self.config.accent_color != accent;
@@ -1895,6 +2187,11 @@ mod tests {
             ("FIRST_CARDS_DEPTH", FIRST_CARDS_DEPTH),
             ("BUTTON_MIN_WIDTH", BUTTON_MIN_WIDTH),
             ("BUTTONS_GAP", BUTTONS_GAP),
+            ("FRAME_HEADING_HEIGHT", FRAME_HEADING_HEIGHT),
+            ("FRAME_HEADING_GAP", FRAME_HEADING_GAP),
+            ("SWITCH_WIDTH", SWITCH_WIDTH),
+            ("SWITCH_HEIGHT", SWITCH_HEIGHT),
+            ("SWITCH_KNOB", SWITCH_KNOB),
             ("ACCENT_ROW_HEIGHT", ACCENT_ROW_HEIGHT),
             ("SWATCH_SIZE", SWATCH_SIZE),
             ("SWATCH_GAP", SWATCH_GAP),

@@ -1,4 +1,40 @@
-//! The clock shown in the top bar.
+//! The clock shown in the top bar and in the picture frame.
+
+/// A local calendar date.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalDate {
+    pub year: i64,
+    /// 1 to 12.
+    pub month: u32,
+    /// 1 to 31.
+    pub day: u32,
+    /// 0 is Sunday, 6 is Saturday.
+    pub weekday: u32,
+}
+
+impl LocalDate {
+    /// The civil date of `days` since 1970-01-01 (proleptic Gregorian calendar; Howard Hinnant's
+    /// "civil from days").
+    pub fn from_days(days: i64) -> LocalDate {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+        let year = yoe + era * 400 + i64::from(month <= 2);
+        // 1970-01-01 was a Thursday.
+        let weekday = (days + 4).rem_euclid(7) as u32;
+        LocalDate {
+            year,
+            month,
+            day,
+            weekday,
+        }
+    }
+}
 
 /// The device's wall clock, as the platform reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +50,16 @@ pub struct WallClock {
 impl WallClock {
     fn local_secs(&self) -> u64 {
         (self.unix_secs as i64 + i64::from(self.utc_offset_secs)).max(0) as u64
+    }
+
+    /// Whole minutes of local time since the epoch: changes exactly when the shown time does.
+    pub fn local_minutes(&self) -> u64 {
+        self.local_secs() / 60
+    }
+
+    /// The local date (it changes at local midnight, with the time).
+    pub fn local_date(&self) -> LocalDate {
+        LocalDate::from_days((self.local_secs() / 86_400) as i64)
     }
 
     /// Local hour (0 to 23) and minute.
@@ -60,6 +106,47 @@ mod tests {
             utc_offset_secs: offset_hours * 3600,
             is_24h,
         }
+    }
+
+    #[test]
+    fn the_civil_date_turns_with_years_leap_days_and_time_zones() {
+        let date = |y, m, d, w| LocalDate {
+            year: y,
+            month: m,
+            day: d,
+            weekday: w,
+        };
+        assert_eq!(LocalDate::from_days(0), date(1970, 1, 1, 4));
+        // 2026-12-13 is a Sunday.
+        assert_eq!(LocalDate::from_days(20_800), date(2026, 12, 13, 0));
+        // The turn of the year.
+        assert_eq!(LocalDate::from_days(20_818), date(2026, 12, 31, 4));
+        assert_eq!(LocalDate::from_days(20_819), date(2027, 1, 1, 5));
+        // Leap years: 2024 has a 29th of February, 2100 does not, 2000 does.
+        assert_eq!(LocalDate::from_days(19_782), date(2024, 2, 29, 4));
+        assert_eq!(LocalDate::from_days(19_783), date(2024, 3, 1, 5));
+        assert_eq!(LocalDate::from_days(47_541), date(2100, 3, 1, 1));
+        assert_eq!(LocalDate::from_days(11_016), date(2000, 2, 29, 2));
+        // 2027-01-01 00:30 UTC is still 2026-12-31 in Brasília (UTC-3).
+        let new_year = 20_819 * 86_400 + 30 * 60;
+        assert_eq!(clock(new_year, 0, true).local_date(), date(2027, 1, 1, 5));
+        assert_eq!(
+            clock(new_year, -3, true).local_date(),
+            date(2026, 12, 31, 4)
+        );
+        // The date and the time turn together at local midnight.
+        let midnight = 20_819 * 86_400 + 3 * 3600;
+        let before = clock(midnight - 60, -3, true);
+        let after = clock(midnight, -3, true);
+        assert_eq!(
+            (before.text(), before.local_date().day),
+            ("23:59".to_string(), 31)
+        );
+        assert_eq!(
+            (after.text(), after.local_date().day),
+            ("00:00".to_string(), 1)
+        );
+        assert_eq!(after.local_minutes(), before.local_minutes() + 1);
     }
 
     #[test]

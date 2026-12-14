@@ -128,6 +128,22 @@
     <string name="editor_access_peek">Espiada</string>
     <string name="editor_access_dock">No Dock</string>
     <string name="editor_fixed_in_dock">Fixo no Dock</string>
+    <string name="editor_frame_mode">Modo quadro</string>
+    <string name="editor_frame_after">Ativar depois de</string>
+    <string name="editor_frame_off">Desligado</string>
+    <string name="editor_frame_minutes">%1$d min</string>
+    <string name="editor_frame_clock">Relógio</string>
+    <string name="editor_frame_clock_hidden">Oculto</string>
+    <string name="editor_frame_clock_fixed">Fixo</string>
+    <string name="editor_frame_clock_cycle">Alternando</string>
+    <string name="editor_frame_position">Posição</string>
+    <string name="editor_frame_pos_tl">Sup. esq.</string>
+    <string name="editor_frame_pos_tr">Sup. dir.</string>
+    <string name="editor_frame_pos_c">Centro</string>
+    <string name="editor_frame_pos_bl">Inf. esq.</string>
+    <string name="editor_frame_pos_br">Inf. dir.</string>
+    <string name="editor_frame_date">Data</string>
+    <string name="editor_frame_preview_show">Visualizar</string>
     <string name="editor_breadcrumb_edit">Editar</string>
     <string name="editor_title">Editar tela Início</string>
     <string name="editor_done">Concluído</string>
@@ -402,4 +418,26 @@
     <string name="menu_remove_image">Remover</string>
     <string name="editor_remove_image_title">Remover a sua imagem?</string>
     <string name="editor_remove_image_body">A imagem enviada pelo celular é apagada da TV. Se for o papel de parede, a Aurora volta.</string>
+
+    <!-- Picture frame clock: the date under the time (weekday, day, month) -->
+    <string name="frame_date">%1$s, %2$d de %3$s</string>
+    <string name="weekday_sunday">domingo</string>
+    <string name="weekday_monday">segunda-feira</string>
+    <string name="weekday_tuesday">terça-feira</string>
+    <string name="weekday_wednesday">quarta-feira</string>
+    <string name="weekday_thursday">quinta-feira</string>
+    <string name="weekday_friday">sexta-feira</string>
+    <string name="weekday_saturday">sábado</string>
+    <string name="month_january">janeiro</string>
+    <string name="month_february">fevereiro</string>
+    <string name="month_march">março</string>
+    <string name="month_april">abril</string>
+    <string name="month_may">maio</string>
+    <string name="month_june">junho</string>
+    <string name="month_july">julho</string>
+    <string name="month_august">agosto</string>
+    <string name="month_september">setembro</string>
+    <string name="month_october">outubro</string>
+    <string name="month_november">novembro</string>
+    <string name="month_december">dezembro</string>
 </resources>

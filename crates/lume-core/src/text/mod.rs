@@ -214,6 +214,26 @@ impl TextEngine {
         width / self.scale
     }
 
+    /// Where the ink of `text` starts and ends, in logical px from the pen start (`None` when it
+    /// has no ink). The advance of [`measure`](Self::measure) includes the side bearings; this does
+    /// not, for text aligned by its ink.
+    pub fn ink_span(&mut self, text: &str, style: &TextStyle) -> Option<(f32, f32)> {
+        let px = style.size * self.scale;
+        let mut glyphs = Vec::new();
+        self.pen_positions(text, style, |key, pen, _| glyphs.push((key, pen)));
+        let mut span: Option<(f32, f32)> = None;
+        for (key, pen) in glyphs {
+            let metrics = self.font(key.font).metrics_indexed(key.glyph, px);
+            if metrics.width == 0 {
+                continue;
+            }
+            let left = pen + metrics.xmin as f32;
+            let right = left + metrics.width as f32;
+            span = Some(span.map_or((left, right), |(l, r)| (l.min(left), r.max(right))));
+        }
+        span.map(|(l, r)| (l / self.scale, r / self.scale))
+    }
+
     /// Shortens `text` with an ellipsis until it fits in `max_width` logical px.
     pub fn ellipsize<'a>(
         &mut self,

@@ -128,6 +128,22 @@
     <string name="editor_access_peek">Край списка</string>
     <string name="editor_access_dock">В доке</string>
     <string name="editor_fixed_in_dock">Закреплено в доке</string>
+    <string name="editor_frame_mode">Режим картины</string>
+    <string name="editor_frame_after">Включать через</string>
+    <string name="editor_frame_off">Выкл.</string>
+    <string name="editor_frame_minutes">%1$d мин</string>
+    <string name="editor_frame_clock">Часы</string>
+    <string name="editor_frame_clock_hidden">Скрыты</string>
+    <string name="editor_frame_clock_fixed">На месте</string>
+    <string name="editor_frame_clock_cycle">По углам</string>
+    <string name="editor_frame_position">Положение</string>
+    <string name="editor_frame_pos_tl">Вверху слева</string>
+    <string name="editor_frame_pos_tr">Вверху справа</string>
+    <string name="editor_frame_pos_c">По центру</string>
+    <string name="editor_frame_pos_bl">Внизу слева</string>
+    <string name="editor_frame_pos_br">Внизу справа</string>
+    <string name="editor_frame_date">Дата</string>
+    <string name="editor_frame_preview_show">Показать</string>
     <string name="editor_breadcrumb_edit">Изменить</string>
     <string name="editor_title">Изменить главный экран</string>
     <string name="editor_done">Готово</string>
@@ -404,4 +420,26 @@
     <string name="menu_remove_image">Удалить</string>
     <string name="editor_remove_image_title">Удалить ваше изображение?</string>
     <string name="editor_remove_image_body">Изображение с телефона будет удалено с телевизора. Если это обои, вернётся «Аврора».</string>
+
+    <!-- Picture frame clock: the date under the time (weekday, day, month) -->
+    <string name="frame_date">%1$s, %2$d %3$s</string>
+    <string name="weekday_sunday">воскресенье</string>
+    <string name="weekday_monday">понедельник</string>
+    <string name="weekday_tuesday">вторник</string>
+    <string name="weekday_wednesday">среда</string>
+    <string name="weekday_thursday">четверг</string>
+    <string name="weekday_friday">пятница</string>
+    <string name="weekday_saturday">суббота</string>
+    <string name="month_january">января</string>
+    <string name="month_february">февраля</string>
+    <string name="month_march">марта</string>
+    <string name="month_april">апреля</string>
+    <string name="month_may">мая</string>
+    <string name="month_june">июня</string>
+    <string name="month_july">июля</string>
+    <string name="month_august">августа</string>
+    <string name="month_september">сентября</string>
+    <string name="month_october">октября</string>
+    <string name="month_november">ноября</string>
+    <string name="month_december">декабря</string>
 </resources>

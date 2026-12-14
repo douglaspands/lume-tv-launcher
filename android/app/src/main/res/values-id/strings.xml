@@ -128,6 +128,22 @@
     <string name="editor_access_peek">Intip</string>
     <string name="editor_access_dock">Di Dock</string>
     <string name="editor_fixed_in_dock">Tetap di Dock</string>
+    <string name="editor_frame_mode">Mode bingkai</string>
+    <string name="editor_frame_after">Aktif setelah</string>
+    <string name="editor_frame_off">Mati</string>
+    <string name="editor_frame_minutes">%1$d mnt</string>
+    <string name="editor_frame_clock">Jam</string>
+    <string name="editor_frame_clock_hidden">Tersembunyi</string>
+    <string name="editor_frame_clock_fixed">Tetap</string>
+    <string name="editor_frame_clock_cycle">Berpindah</string>
+    <string name="editor_frame_position">Posisi</string>
+    <string name="editor_frame_pos_tl">Kiri atas</string>
+    <string name="editor_frame_pos_tr">Kanan atas</string>
+    <string name="editor_frame_pos_c">Tengah</string>
+    <string name="editor_frame_pos_bl">Kiri bawah</string>
+    <string name="editor_frame_pos_br">Kanan bawah</string>
+    <string name="editor_frame_date">Tanggal</string>
+    <string name="editor_frame_preview_show">Lihat</string>
     <string name="editor_breadcrumb_edit">Ubah</string>
     <string name="editor_title">Ubah layar beranda</string>
     <string name="editor_done">Selesai</string>
@@ -401,4 +417,26 @@
     <string name="menu_remove_image">Hapus</string>
     <string name="editor_remove_image_title">Hapus gambar Anda?</string>
     <string name="editor_remove_image_body">Gambar dari ponsel dihapus dari TV. Jika itu wallpaper, Aurora kembali.</string>
+
+    <!-- Picture frame clock: the date under the time (weekday, day, month) -->
+    <string name="frame_date">%1$s, %2$d %3$s</string>
+    <string name="weekday_sunday">Minggu</string>
+    <string name="weekday_monday">Senin</string>
+    <string name="weekday_tuesday">Selasa</string>
+    <string name="weekday_wednesday">Rabu</string>
+    <string name="weekday_thursday">Kamis</string>
+    <string name="weekday_friday">Jumat</string>
+    <string name="weekday_saturday">Sabtu</string>
+    <string name="month_january">Januari</string>
+    <string name="month_february">Februari</string>
+    <string name="month_march">Maret</string>
+    <string name="month_april">April</string>
+    <string name="month_may">Mei</string>
+    <string name="month_june">Juni</string>
+    <string name="month_july">Juli</string>
+    <string name="month_august">Agustus</string>
+    <string name="month_september">September</string>
+    <string name="month_october">Oktober</string>
+    <string name="month_november">November</string>
+    <string name="month_december">Desember</string>
 </resources>
