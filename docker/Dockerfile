@@ -60,7 +60,8 @@ WORKDIR /src
 COPY . /src
 
 # Optional release signing, passed as build secrets (they never end up in an image layer):
-# lume_keystore (the keystore file), lume_store_password, lume_key_alias and lume_key_password.
+# lume_keystore (the keystore file), lume_store_password, lume_key_alias and lume_key_password;
+# lume_debug_keystore, the debug key kept in the host's cache/.
 RUN --mount=type=cache,target=/opt/cargo/registry \
     --mount=type=cache,target=/opt/cargo/git \
     --mount=type=cache,target=/src/target \
@@ -70,7 +71,14 @@ RUN --mount=type=cache,target=/opt/cargo/registry \
     --mount=type=secret,id=lume_key_alias,required=false \
     --mount=type=secret,id=lume_key_password,required=false \
     --mount=type=secret,id=lume_keys_file,required=false \
+    --mount=type=secret,id=lume_debug_keystore,required=false \
     set -e; \
+    # The stable debug key from the host's cache/ (see scripts/container-build.sh), where the
+    # Android Gradle plugin looks for it; without it the plugin makes a new one in each build.
+    if [ -f /run/secrets/lume_debug_keystore ]; then \
+        mkdir -p /root/.android; \
+        cp /run/secrets/lume_debug_keystore /root/.android/debug.keystore; \
+    fi; \
     if [ -f /run/secrets/lume_keystore ]; then \
         export LUME_KEYSTORE=/run/secrets/lume_keystore; \
         export LUME_KEYSTORE_PASSWORD="$(cat /run/secrets/lume_store_password)"; \
