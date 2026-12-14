@@ -1032,3 +1032,30 @@ e o dock desce até 16 (`--frame-shift`) na proporção do fade. A tabela acima 
   isso a prévia só faz o fade, sem o deslocamento, que tremeria a essa taxa. Tornar o editor mais leve fica para a branch de tuning.
 
 - **AIWA: não medida**, por decisão do autor (2026-12-13): a TCL basta para esta change, e um problema na AIWA vira um fix depois.
+
+## Change `cinza-e-sombra-suave`: medição na TCL (2026-12-13, tarefa 5.1)
+
+APK de release `ff2f3c0-dirty` com a chave de debug estável (`cache/debug.keystore`), instalado por cima com
+`scripts/tv-install.sh` (configurações mantidas) na TCL 55C715 (firmware global, Android 11), favoritos do primeiro uso (5).
+Quadros e memória como em `scripts/measure-tv.sh` (o `meminfo` desta TCL não tem linhas `GL mtrack`/`EGL mtrack`).
+A sombra de texto mudou ao longo da medição (de duas camadas por glifo para uma camada por texto, adaptativa); o custo de
+desenho é o mesmo ou menor (2 quadrados por texto, contra 2 por letra), e a tabela vale para as duas.
+
+| Medida | TCL | Limite |
+|---|---|---|
+| Dock (4 rodadas) | **0 de 421** quadros de 33 ms ou mais | 1% |
+| Grade de Apps (4 rodadas) | **9 de 459 (1,96%)** | 1% |
+| Fade de saída para o quadro (Lago Espelhado, relógio fixo com data) | 0 de 28 | 1% |
+| Fade de volta do quadro (OK, 2 vezes) | 0 de 16 em cada | 1% |
+| Parado na tela Início | 0 quadros em 10 s | 0 |
+| Private Dirty, primeiro plano: acordado / no quadro | 11,2 a 12,6 MB / 13,8 a 14,1 MB | 32 MB |
+| Private Dirty, segundo plano (YouTube, 8 s) | 7,0 MB | 10 MB |
+| Primeiro quadro depois da janela, a frio (3 vezes) | 93 a 98 ms; revelação do splash 0 de 37 a 38 | (antes: 89 a 98 ms) |
+
+- **Grade acima do limite** sem relação com este change: a grade de Apps não desenha a sombra (papel escurecido), e já estava
+  em 1,5% (7 de 459) na medida de 2026-10-21. Fica como pendência de desempenho da grade.
+- Uma leitura isolada de 24,7 MB de Private Dirty logo no começo do quadro não se repetiu (13,8 a 14,0 MB nas três seguintes);
+  transitória, como a de 21,8 MB registrada no change `modo-quadro`.
+- Papel todo branco aplicado pelo fluxo do celular a partir do computador (`POST /wallpaper/upload?c=<código>` com um QOI
+  branco de 1920x1080) para o autor avaliar a sombra na TV.
+- **AIWA: não medida**, por decisão do autor (2026-12-13).

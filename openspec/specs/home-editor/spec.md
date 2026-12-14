@@ -140,7 +140,7 @@ Acima do painel de favoritos, o modo edição SHALL exibir uma seção "Papel de
 - **THEN** o modo edição volta com o foco no card do celular
 
 ### Requirement: Seletor de cor de destaque no modo edição
-No painel `APARÊNCIA` de `Configurações › Tela Início`, o editor SHALL exibir a linha `"Cor de destaque"` com os 10 swatches circulares da paleta curada. Navegar com Esquerda/Direita SHALL aplicar pré-visualização ao vivo em toda a tela; `OK` SHALL gravar em `config.v1`; sair sem `OK` SHALL reverter para a cor salva.
+No painel `APARÊNCIA` de `Configurações › Tela Início`, o editor SHALL exibir a linha `"Cor de destaque"` com os 11 swatches circulares da paleta curada, com `Cinza` entre `Branco` e `Preto`. Navegar com Esquerda/Direita SHALL aplicar pré-visualização ao vivo em toda a tela; `OK` SHALL gravar em `config.v1`; sair sem `OK` SHALL reverter para a cor salva.
 
 #### Scenario: Pré-visualização ao vivo no D-pad
 - **WHEN** a cor salva é `Azul Lume`, o foco está no seletor de cor e o usuário pressiona Direita até `Esmeralda` sem pressionar OK
@@ -153,6 +153,10 @@ No painel `APARÊNCIA` de `Configurações › Tela Início`, o editor SHALL exi
 #### Scenario: Confirmar nova cor com OK
 - **WHEN** o foco está no swatch `Esmeralda` e o usuário pressiona OK
 - **THEN** o ícone de ativo (check) passa para `Esmeralda`, a cor `emerald` é gravada em `config.v1` e passa a valer em todo o launcher
+
+#### Scenario: Cinza entre Branco e Preto
+- **WHEN** o foco está no swatch `Branco` e o usuário pressiona Direita
+- **THEN** o foco vai para o swatch `Cinza`, o nome da cor mostra "Cinza" no idioma do sistema e a tela pré-visualiza `#9AA0A6`; mais um Direita leva ao `Preto`, o último
 
 ### Requirement: Seletor condicional de navegação em dois níveis
 No painel `APARÊNCIA`, o editor SHALL exibir duas linhas condicionais com rótulos limpos de produto: `"Abas na barra superior"` (`Com abas` | `Sem abas`), seguida por `"Posição das abas"` (`À esquerda` | `Centralizadas`) quando `Com abas`, ou `"Acesso aos apps"` (`Descer` | `Espiada` | `No Dock`) quando `Sem abas`, gravando imediatamente ao pressionar `OK`.
