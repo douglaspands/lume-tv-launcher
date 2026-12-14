@@ -351,8 +351,8 @@ impl Shell {
             unix_secs,
             ..self.app.clock
         };
-        // The screen only changes when the minute does.
-        if clock.text() != self.app.clock.text() {
+        // The screen only changes when the minute does, and not in a picture frame without clock.
+        if clock.text() != self.app.clock.text() && !self.app.frame_hides_minute() {
             self.dirty = true;
         }
         self.app.clock = clock;
@@ -1061,6 +1061,42 @@ mod tests {
         shell.wake(1280, 720);
         assert!(!shell.app().icons.has(NETFLIX));
         assert_eq!(shell.icons_wanted(&Default::default(), 1).len(), 1);
+    }
+
+    #[test]
+    fn the_picture_frame_wakes_the_loop_only_for_the_minute_and_its_deadline() {
+        use crate::home::config::{FrameAfter, FrameClock};
+        let dir = dir("frame");
+        let mut shell = start(&dir);
+        shell.app.config.frame.after = FrameAfter::Min30;
+        shell.wake(1280, 720);
+        shell.build_frame(0).unwrap();
+        let now = settle(&mut shell, 16);
+        let key_at = now;
+        shell.key(Key::Right, key_at);
+        let now = settle(&mut shell, now);
+        // Idle, the minute comes first...
+        let minute = Duration::from_millis(shell.app().clock.millis_to_next_minute());
+        assert_eq!(shell.next_timeout(now), Some(minute));
+        // ...and the picture frame when its time comes.
+        let deadline = key_at + 30 * 60_000;
+        assert_eq!(
+            shell.next_timeout(deadline - 10_000),
+            Some(Duration::from_millis(10_000))
+        );
+        assert!(shell.frame_due(deadline));
+        let now = settle(&mut shell, deadline);
+        assert!(shell.app().frame_active());
+        // Without a clock nothing is due any more, not even the minute.
+        assert_eq!(shell.next_timeout(now), None);
+        shell.tick_clock(NOW_SECS + 3600);
+        assert!(!shell.frame_due(now + 60_000), "the minute draws nothing");
+        // With a clock, the minute.
+        shell.app.config.frame.clock = FrameClock::Fixed;
+        assert!(shell.next_timeout(now).is_some_and(|w| w <= minute));
+        // A key brings the interface back and is used up.
+        assert!(shell.key(Key::Ok, now + 1_000).is_empty());
+        assert!(!shell.app().frame_active());
     }
 
     #[test]

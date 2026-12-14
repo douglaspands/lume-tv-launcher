@@ -9,9 +9,16 @@ pub const MIN_FONT_SIZE: f32 = 16.0;
 /// The type scale (same as `lume_css::FONT_SCALE`): text is rendered only in these sizes.
 pub const FONT_SCALE: [f32; 6] = [16.0, 18.0, 20.0, 22.0, 28.0, 40.0];
 
+/// The display level (`--font-display`, same as `lume_css::DISPLAY_FONT_SIZE`): only the time of the
+/// picture frame clock uses it; the build warns about any other component.
+pub const DISPLAY_FONT_SIZE: f32 = 64.0;
+
 /// The size of the scale nearest to `size` (the larger one on a tie); the build already warns
 /// about sizes outside the scale.
 pub fn nearest_font_size(size: f32) -> f32 {
+    if size == DISPLAY_FONT_SIZE {
+        return size;
+    }
     FONT_SCALE
         .into_iter()
         .min_by(|a, b| {
@@ -715,6 +722,7 @@ mod tests {
             &THEME.about_heading,
             &THEME.about_body,
             &THEME.about_license,
+            &THEME.frame_date,
         ] {
             for state in [
                 StateFlags::NONE,
@@ -784,6 +792,44 @@ mod tests {
                 on_ruler(name, "padding", side);
             }
         }
+    }
+
+    #[test]
+    fn the_frame_mode_tokens_match_the_design_system() {
+        assert_eq!(vars::FONT_DISPLAY, DISPLAY_FONT_SIZE);
+        assert_eq!(vars::LINE_DISPLAY, 72.0);
+        let shadow = vars::TEXT_SHADOW;
+        assert_eq!(
+            (shadow.offset_x, shadow.offset_y, shadow.blur, shadow.spread),
+            (0.0, 2.0, 12.0, 0.0)
+        );
+        assert_eq!(shadow.color, Color::rgba(0, 0, 0, 153));
+        assert_eq!(vars::FRAME_FADE_OUT.duration_ms, 450.0);
+        assert_eq!(
+            vars::FRAME_FADE_OUT.curve,
+            Curve::CubicBezier(0.2, 0.0, 0.0, 1.0)
+        );
+        assert_eq!(vars::FRAME_FADE_IN.duration_ms, 250.0);
+        assert_eq!(vars::FRAME_SHIFT, 16.0);
+        assert_eq!(
+            vars::FRAME_FADE_IN.curve,
+            Curve::CubicBezier(0.0, 0.0, 0.0, 1.0)
+        );
+        // The time is on the display level and the date on the primary one, both weight 500.
+        let clock = THEME.resolve(&THEME.frame_clock, StateFlags::NONE);
+        assert_eq!(
+            (clock.font_size, clock.line_height, clock.font_weight),
+            (64.0, 72.0, 500)
+        );
+        assert_eq!(clock.color, vars::TEXT);
+        let date = THEME.resolve(&THEME.frame_date, StateFlags::NONE);
+        assert_eq!(
+            (date.font_size, date.line_height, date.font_weight),
+            (22.0, 28.0, 500)
+        );
+        assert_eq!(date.color, vars::TEXT);
+        // Only the frame clock may use the display level.
+        assert_eq!(nearest_font_size(64.0), 64.0);
     }
 
     #[test]

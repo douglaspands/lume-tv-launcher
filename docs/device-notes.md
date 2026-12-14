@@ -963,3 +963,72 @@ favoritos do primeiro uso (5 na TCL): **não foi medido com 13 itens nem o modo 
   rodada) como quadros perdidos, não descontava o `GL mtrack` e usava as Configurações como app de segundo plano (que não faz o Lume
   liberar memória); os números dessa primeira rodada (dock ~9%, segundo plano acima de 15 MB) eram artefato e foram descartados.
 - Pendências: grade da TCL acima de 1%, medição com 13 favoritos e modo Espiada.
+
+## Change `modo-quadro`: medição na TCL (2026-12-13, tarefa 5.4)
+
+APK de release `3c18120-dirty` (23,4 MB; `verify-apk.py` passou), instalado limpo na TCL 55C715 (firmware global, Android 11),
+favoritos do primeiro uso (5), papel Aurora, "Ativar depois de" em 1 min, ajustado pelo editor com o controle (`input keyevent`).
+Quadros por `dumpsys SurfaceFlinger --latency` na camada `app.lume.tv/app.lume.tv.LumeActivity#0`, com `--latency-clear` antes de
+cada medida; Private Dirty do TOTAL descontando `GL mtrack`/`EGL mtrack`, como em `scripts/measure-tv.sh`.
+
+| Medida | TCL | Limite |
+|---|---|---|
+| Fade de saída (3 vezes) | 38 quadros em ~620 ms cada, **0 de 114** com 33 ms ou mais | 1% |
+| Fade de volta (OK, Voltar, Home) | 13, 12 e 13 quadros em 184 a 217 ms, **0 de 38** com 33 ms ou mais | 1% |
+| Quadro com o relógio oculto | **0 quadros** em mais de 100 s parado (nem a virada do minuto) | 0 |
+| Quadro com o relógio fixo (Sup. dir.) e a data | **1 quadro por minuto** (intervalos de 60,06 s) | 1 por minuto |
+| Private Dirty, primeiro plano: acordado / no quadro | 12,7 a 13,9 MB / 12,6 a 13,7 MB | 32 MB |
+| Private Dirty, segundo plano (YouTube aberto, 8 s) | 7,2 MB | 10 MB |
+
+- Teclas no quadro: OK, Voltar e Home só acordam a interface; o Lume continua em primeiro plano, sem abrir o app em foco nem
+  mudar o foco do dock. Data em pt-BR conferida na tela ("domingo, 13 de dezembro").
+- Uma leitura isolada de **21,8 MB** no quadro (relógio oculto) logo depois da instalação limpa e da primeira visita ao editor não
+  se repetiu: nas duas rodadas seguintes (relógio fixo e oculto, também saindo do editor) o quadro ficou em 12,6 a 13,7 MB, igual
+  à interface acordada. Fica registrada como transitória.
+- Proteção de tela de fábrica da TCL: **desligada** (`screensaver_enabled=0`; componente padrão `com.google.android.backdrop/.Backdrop`),
+  `screen_off_timeout` de 300000 ms (5 min) e `sleep_timeout` de 21539000 ms (~6 h). Com o padrão "Desligado" do Lume, nada muda
+  nesse comportamento.
+- **AIWA: não medida**, por decisão do autor (2026-12-13): a TCL basta para esta change, e um problema na AIWA vira um fix depois.
+
+## Change `modo-quadro`: medição na TCL (2026-12-13, tarefa 5.4)
+
+APK de release `3c18120-dirty` (23,4 MB; `verify-apk.py` passou), instalado limpo na TCL 55C715 (firmware global, Android 11),
+favoritos do primeiro uso (5), papel Aurora, "Ativar depois de" em 1 min, ajustado pelo editor com o controle (`input keyevent`).
+Quadros por `dumpsys SurfaceFlinger --latency` na camada `app.lume.tv/app.lume.tv.LumeActivity#0`, com `--latency-clear` antes de
+cada medida; Private Dirty do TOTAL descontando `GL mtrack`/`EGL mtrack`, como em `scripts/measure-tv.sh`.
+
+| Medida | TCL | Limite |
+|---|---|---|
+| Fade de saída (3 vezes) | 38 quadros em ~620 ms cada, **0 de 114** com 33 ms ou mais | 1% |
+| Fade de volta (OK, Voltar, Home) | 13, 12 e 13 quadros em 184 a 217 ms, **0 de 38** com 33 ms ou mais | 1% |
+| Quadro com o relógio oculto | **0 quadros** em mais de 100 s parado (nem a virada do minuto) | 0 |
+| Quadro com o relógio fixo (Sup. dir.) e a data | **1 quadro por minuto** (intervalos de 60,06 s) | 1 por minuto |
+| Private Dirty, primeiro plano: acordado / no quadro | 12,7 a 13,9 MB / 12,6 a 13,7 MB | 32 MB |
+| Private Dirty, segundo plano (YouTube aberto, 8 s) | 7,2 MB | 10 MB |
+
+- Teclas no quadro: OK, Voltar e Home só acordam a interface; o Lume continua em primeiro plano, sem abrir o app em foco nem
+  mudar o foco do dock. Data em pt-BR conferida na tela ("domingo, 13 de dezembro").
+- Uma leitura isolada de **21,8 MB** no quadro (relógio oculto), logo depois da instalação limpa e da primeira visita ao editor, não
+  se repetiu: nas duas rodadas seguintes (relógio fixo e oculto, também saindo do editor) o quadro ficou em 12,6 a 13,7 MB, igual
+  à interface acordada. Fica registrada como transitória.
+- Proteção de tela de fábrica da TCL: **desligada** (`screensaver_enabled=0`; componente padrão `com.google.android.backdrop/.Backdrop`),
+  `screen_off_timeout` de 300000 ms (5 min) e `sleep_timeout` de 21539000 ms (~6 h). Com o padrão "Desligado" do Lume, nada muda
+  nesse comportamento.
+### Transição nova e prévia pelo editor (TCL, 2026-12-13, release `3c18120-dirty` refeita)
+
+A pedido do autor, a transição ficou mais suave sem ficar lenta: a saída passou de 600 ms em `--easing-standard-accelerate`
+para 450 ms em `--easing-standard`, a volta de 180 ms para 250 ms em `--easing-standard-decelerate`, e a barra superior sobe
+e o dock desce até 16 (`--frame-shift`) na proporção do fade. A tabela acima foi medida com os tempos antigos.
+
+| Medida (TCL) | Resultado |
+|---|---|
+| Fade de saída na tela Início (3 vezes) | 29 quadros em ~470 ms; **1 de 87** com 33 ms ou mais (34 ms) |
+| Fade de volta na tela Início (3 vezes) | 17 quadros em ~268 ms; **0 de 51** |
+| Prévia pelo editor, entrada (6 vezes) | 17 quadros em ~585 ms; 10 a 12 intervalos de 33 ms ou mais por vez |
+| Prévia pelo editor, volta (6 vezes) | 11 quadros em ~375 ms; 6 a 8 intervalos de 33 ms ou mais por vez |
+
+- A prévia anda a ~30 quadros por segundo porque o editor inteiro é desenhado durante o fade. **Não é custo da prévia**: na
+  mesma TV, navegar no editor (seta para a direita nas miniaturas) já dá 6 a 7 intervalos de 33 ms em cada 9 quadros. Por
+  isso a prévia só faz o fade, sem o deslocamento, que tremeria a essa taxa. Tornar o editor mais leve fica para a branch de tuning.
+
+- **AIWA: não medida**, por decisão do autor (2026-12-13): a TCL basta para esta change, e um problema na AIWA vira um fix depois.

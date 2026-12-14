@@ -54,6 +54,10 @@ pub struct Setup {
     pub is_24h: bool,
     /// The first N apps of [`mockup_apps`] as favorites, instead of the first-use ones.
     pub favorites: Option<usize>,
+    /// The picture frame choices, in place of the first-use ones.
+    pub frame: Option<lume_core::home::config::FrameSettings>,
+    /// The idle time before the picture frame, in milliseconds (desktop only).
+    pub frame_after_ms: Option<u64>,
 }
 
 impl Default for Setup {
@@ -63,6 +67,8 @@ impl Default for Setup {
             pseudo_locale: false,
             is_24h: true,
             favorites: None,
+            frame: None,
+            frame_after_ms: None,
         }
     }
 }
@@ -174,8 +180,12 @@ pub fn app_with(setup: &Setup) -> LumeApp {
         utc_offset_secs: 0,
         is_24h: setup.is_24h,
     };
+    if let Some(frame) = setup.frame {
+        config.frame = frame;
+    }
     let mut app = LumeApp::new(catalog, usage, config, translator, clock);
     app.inputs_available = true;
+    app.set_frame_after_ms(setup.frame_after_ms);
     app
 }
 

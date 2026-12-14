@@ -1007,6 +1007,7 @@ mod tests {
                 tabs_align: crate::home::config::TabsAlign::Left,
                 tabless_mode: crate::home::config::TablessMode::Slide,
                 all_apps_dock_index: None,
+                frame: Default::default(),
             },
             crate::i18n::Translator::new(&["en"]),
             crate::clock::WallClock {
@@ -1061,6 +1062,7 @@ mod tests {
                     tabs_align: crate::home::config::TabsAlign::Left,
                     tabless_mode: crate::home::config::TablessMode::Dock,
                     all_apps_dock_index: None,
+                    frame: Default::default(),
                 },
                 crate::i18n::Translator::new(&["pt-BR"]),
                 crate::clock::WallClock {

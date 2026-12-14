@@ -40,7 +40,7 @@ O design system SHALL nomear as cores por papel, cada uma vinda de um tom de pal
 - **THEN** ele recebe a mesma cor de `--surface-focus`
 
 ### Requirement: Tipografia
-O texto SHALL usar a família Plus Jakarta Sans embutida, nos pesos 500, 700 e 800, e nenhum outro. O cirílico, que a Plus Jakarta não tem, SHALL usar a Manrope embutida no mesmo peso; as métricas verticais (linha-base, ascendente, altura das maiúsculas) SHALL continuar as da Plus Jakarta. A escala de referência no canvas lógico SHALL ter 6 níveis, todos de tamanho inteiro e par (para cair em pixel inteiro a 1,5x), e cada nível SHALL ser um pacote de tamanho, altura de linha e espaçamento de letras: 40/48, espaçamento -0,8 (título de tela, peso 800); 28/36, -0,5 (marca na barra, peso 800; relógio, peso 500 e espaçamento 0, exceção do autor); 22/28, 0 (abas, títulos de seção, itens de Configurações, texto dos tiles, linhas do editor, títulos da tela Sobre); 20/28, 0 (texto base e corpo da tela Sobre); 18/24, 0 (botões, balão do dock, aviso, subtítulo, caminho de navegação, versão, rótulo de tile, chip, painel e valores do painel de estatísticas) e 16/24, 0 (licenças de terceiros e cabeçalhos de cartão, estes em caixa alta com espaçamento de 1,2, `--tracking-caps`). Cada papel SHALL usar um só nível. Os tamanhos, pesos, alturas de linha e espaçamentos SHALL ser tokens do tema (`--font-title`, `--font-brand`, `--font-primary`, `--font-body`, `--font-label`, `--font-caption`, `--line-*` e `--tracking-*`), e nenhuma tela SHALL fixá-los no código. A altura de linha SHALL valer para texto de várias linhas; texto de uma linha continua posicionado pela linha-base da régua. O texto SHALL NOT usar tamanho menor que 16 (`MIN_FONT_SIZE`). O nome do app sob um tile da grade de Apps SHALL seguir o comportamento da aba: sem foco, cor `--text-muted` e peso 500; com o foco, cor `--text` e peso 700, com a transição de 150 ms. Texto que não cabe SHALL terminar em reticências, exceto o nome no balão do dock, que SHALL aparecer inteiro enquanto couber na área segura.
+O texto SHALL usar a família Plus Jakarta Sans embutida, nos pesos 500, 700 e 800, e nenhum outro. O cirílico, que a Plus Jakarta não tem, SHALL usar a Manrope embutida no mesmo peso; as métricas verticais (linha-base, ascendente, altura das maiúsculas) SHALL continuar as da Plus Jakarta. A escala de referência no canvas lógico SHALL ter 6 níveis, todos de tamanho inteiro e par (para cair em pixel inteiro a 1,5x), e cada nível SHALL ser um pacote de tamanho, altura de linha e espaçamento de letras: 40/48, espaçamento -0,8 (título de tela, peso 800); 28/36, -0,5 (marca na barra, peso 800; relógio, peso 500 e espaçamento 0, exceção do autor); 22/28, 0 (abas, títulos de seção, itens de Configurações, texto dos tiles, linhas do editor, títulos da tela Sobre); 20/28, 0 (texto base e corpo da tela Sobre); 18/24, 0 (botões, balão do dock, aviso, subtítulo, caminho de navegação, versão, rótulo de tile, chip, painel e valores do painel de estatísticas) e 16/24, 0 (licenças de terceiros e cabeçalhos de cartão, estes em caixa alta com espaçamento de 1,2, `--tracking-caps`). Fora da escala, por exceção do autor, existe só o nível `--font-display` (64/72, peso 500), usado apenas pela hora do relógio do quadro (requisito "Nível tipográfico do relógio do quadro"). Cada papel SHALL usar um só nível. Os tamanhos, pesos, alturas de linha e espaçamentos SHALL ser tokens do tema (`--font-title`, `--font-brand`, `--font-primary`, `--font-body`, `--font-label`, `--font-caption`, `--font-display`, `--line-*` e `--tracking-*`), e nenhuma tela SHALL fixá-los no código. A altura de linha SHALL valer para texto de várias linhas; texto de uma linha continua posicionado pela linha-base da régua. O texto SHALL NOT usar tamanho menor que 16 (`MIN_FONT_SIZE`). O nome do app sob um tile da grade de Apps SHALL seguir o comportamento da aba: sem foco, cor `--text-muted` e peso 500; com o foco, cor `--text` e peso 700, com a transição de 150 ms. Texto que não cabe SHALL terminar em reticências, exceto o nome no balão do dock, que SHALL aparecer inteiro enquanto couber na área segura.
 
 #### Scenario: Peso fora do conjunto
 - **WHEN** um componente pede peso 600
@@ -59,7 +59,7 @@ O texto SHALL usar a família Plus Jakarta Sans embutida, nos pesos 500, 700 e 8
 - **THEN** o cirílico vem da Manrope 800 e o latim da Plus Jakarta Sans 800, na mesma linha-base
 
 ### Requirement: Canvas, margens e grade
-O layout SHALL ser desenhado no canvas lógico de 1280x720 (ver `display-adaptation`), com margem lateral de 64 e área segura de 32 na horizontal e 18 na vertical. A barra superior segue o requisito "Barra superior". Telas secundárias começam em x=64 com largura de 1152; nelas o caminho de navegação fica na linha-base 52 (a tela raiz, Configurações, mostra só "Configurações"), o título (40, peso 800) na 116 (64 abaixo do caminho) e, quando a tela possui subtítulo (18, linha-base 152), o conteúdo começa em y=212 (`page::CONTENT_TOP`). Nas telas secundárias sem subtítulo, o conteúdo começa em y=152 no editor e nas Ferramentas (`page::PLAIN_CONTENT_TOP`, 36 abaixo da linha-base do título) ou usa máscara de corte em y=152 com o texto começando em y=192 e passo de rolagem de 96 nas telas Sobre o Lume e Informações da TV. A versão instalada, quando mostrada, fica no canto inferior direito da área segura, em texto mudo de 18. A grade de Apps tem 6 colunas, espaço de 24 e tiles 16:9. A tela de Configurações divide a largura de 1152 em duas colunas iguais de 552, com 48 de vão: os itens (72 de altura, passo 88) na esquerda e o painel de estatísticas ("Recursos da TV", 312 de altura), alinhado ao primeiro item, na direita (x=664, cabeçalho `.card-heading` em y+24, três linhas de métricas em y+72+i·80 com rótulo 18/500 `--text-muted` à esquerda, valor 18/700 `--text` à direita e barra de 8 px de altura e raio 4 em top+36). No editor, o conteúdo em y=152 abre com o painel de aparência (`.panel`, enchimento lateral de 32 e vertical de 24, largura útil interna de 1088 em x=96), que reúne o cabeçalho "APARÊNCIA" em `--primary` à esquerda e o indicador `"1 / 7 ›"` (16/700, `--text-muted`) à direita, 32 acima da faixa horizontal de 7 mini-cards de papel de parede (primeiro o do celular, depois os 6 do catálogo; 178x100, vão 16), um divisor de 1 px (`--surface-row`) 24 abaixo dos mini-cards e, 16 abaixo do divisor, a linha "Favoritos redondos" (`.editor-row`, 64 de altura, largura 1088, chave Liga/Desliga de 48x28 à direita com bolinha de 20). A 24 abaixo do painel de aparência fica o painel de favoritos (`.panel`, enchimento lateral de 32 e vertical de 24): cabeçalho "ORDEM DOS FAVORITOS" em `--primary` à esquerda e dica (16/500, `--text-muted`) à direita, linha de descrição (48 de altura, texto 16/500 `--text-muted`), cartões de 168x116 (56 de faixa de nome colorida + 60 de faixa de controles em `--surface-row` com 3 botões redondos de 44x44) com 16 de espaço (6 por linha, preenchendo os 1088 úteis), 20 entre os cartões e "Adicionar app", chips de 40 de altura (raio 20) com 16 de espaço entre linhas e 24 abaixo do painel até o botão secundário "Restaurar padrão" (48 de altura, em x=64, precedido por uma linha divisória de 2 px em y-12). O dock tem ícones de 64, espaço de 16, enchimento de 16 e pico de ampliação de 1,6. Valores que mudam SHALL ser alterados na constante do módulo, e esta spec SHALL ser atualizada junto.
+O layout SHALL ser desenhado no canvas lógico de 1280x720 (ver `display-adaptation`), com margem lateral de 64 e área segura de 32 na horizontal e 18 na vertical. A barra superior segue o requisito "Barra superior". Telas secundárias começam em x=64 com largura de 1152; nelas o caminho de navegação fica na linha-base 52 (a tela raiz, Configurações, mostra só "Configurações"), o título (40, peso 800) na 116 (64 abaixo do caminho) e, quando a tela possui subtítulo (18, linha-base 152), o conteúdo começa em y=212 (`page::CONTENT_TOP`). Nas telas secundárias sem subtítulo, o conteúdo começa em y=152 no editor e nas Ferramentas (`page::PLAIN_CONTENT_TOP`, 36 abaixo da linha-base do título) ou usa máscara de corte em y=152 com o texto começando em y=192 e passo de rolagem de 96 nas telas Sobre o Lume e Informações da TV. A versão instalada, quando mostrada, fica no canto inferior direito da área segura, em texto mudo de 18. A grade de Apps tem 6 colunas, espaço de 24 e tiles 16:9. A tela de Configurações divide a largura de 1152 em duas colunas iguais de 552, com 48 de vão: os itens (72 de altura, passo 88) na esquerda e o painel de estatísticas ("Recursos da TV", 312 de altura), alinhado ao primeiro item, na direita (x=664, cabeçalho `.card-heading` em y+24, três linhas de métricas em y+72+i·80 com rótulo 18/500 `--text-muted` à esquerda, valor 18/700 `--text` à direita e barra de 8 px de altura e raio 4 em top+36). No editor, o conteúdo em y=152 abre com o painel de aparência (`.panel`, enchimento lateral de 32 e vertical de 24, largura útil interna de 1088 em x=96), que reúne o cabeçalho "APARÊNCIA" em `--primary` à esquerda e o indicador `"1 / 7 ›"` (16/700, `--text-muted`) à direita, 32 acima da faixa horizontal de 7 mini-cards de papel de parede (primeiro o do celular, depois os 6 do catálogo; 178x100, vão 16), um divisor de 1 px (`--surface-row`) 24 abaixo dos mini-cards e, 16 abaixo do divisor, a linha "Favoritos redondos" (`.editor-row`, 64 de altura, largura 1088, chave Liga/Desliga de 48x28 à direita com bolinha de 20). A 24 abaixo do painel de aparência fica o painel "MODO QUADRO" (requisito "Painel Modo quadro na régua") e, 24 abaixo dele, o painel de favoritos (`.panel`, enchimento lateral de 32 e vertical de 24): cabeçalho "ORDEM DOS FAVORITOS" em `--primary` à esquerda e dica (16/500, `--text-muted`) à direita, linha de descrição (48 de altura, texto 16/500 `--text-muted`), cartões de 168x116 (56 de faixa de nome colorida + 60 de faixa de controles em `--surface-row` com 3 botões redondos de 44x44) com 16 de espaço (6 por linha, preenchendo os 1088 úteis), 20 entre os cartões e "Adicionar app", chips de 40 de altura (raio 20) com 16 de espaço entre linhas e 24 abaixo do painel até o botão secundário "Restaurar padrão" (48 de altura, em x=64, precedido por uma linha divisória de 2 px em y-12). O dock tem ícones de 64, espaço de 16, enchimento de 16 e pico de ampliação de 1,6. Valores que mudam SHALL ser alterados na constante do módulo, e esta spec SHALL ser atualizada junto.
 
 #### Scenario: Botão novo na barra
 - **WHEN** um botão é adicionado à barra superior
@@ -488,7 +488,7 @@ Toda transição SHALL usar uma curva com nome (`--easing-standard`, `--easing-s
 - **THEN** o build do tema avisa, e o componente passa a usar um degrau da escala ou uma exceção registrada
 
 ### Requirement: Níveis de elevação
-Sombra SHALL existir só em camadas que flutuam sobre outras, por três tokens: `--elevation-1` (0 4 24, preto a 45%: menu de contexto, modal e diálogo claros), `--elevation-2` (0 8 24, 40%: aviso) e `--elevation-3` (0 16 40, 45%: dock). Elemento que não flutua (tile, mini-card, item, painel) SHALL NOT ter sombra, e nenhuma tela SHALL desenhar sombra com valores no código.
+Sombra SHALL existir só em camadas que flutuam sobre outras, por quatro tokens: `--elevation-1` (0 4 24, preto a 45%: menu de contexto, modal e diálogo claros), `--elevation-2` (0 8 24, 40%: aviso) e `--elevation-3` (0 16 40, 45%: dock) e `--text-shadow` (0 2 12, 60%: texto do relógio do quadro). Elemento que não flutua (tile, mini-card, item, painel) SHALL NOT ter sombra, e nenhuma tela SHALL desenhar sombra com valores no código.
 
 #### Scenario: Tile em foco
 - **WHEN** um tile da grade de Apps recebe o foco
@@ -497,6 +497,10 @@ Sombra SHALL existir só em camadas que flutuam sobre outras, por três tokens: 
 #### Scenario: Aviso
 - **WHEN** um aviso (`.toast`) aparece
 - **THEN** ele usa `--elevation-2`
+
+#### Scenario: Relógio do quadro sobre papel claro
+- **WHEN** o relógio do quadro aparece sobre a parte mais clara de um papel de parede
+- **THEN** a hora e a data levam `--text-shadow`, que acompanha a forma das letras, e o papel de parede é desenhado sem escurecimento nem sombra
 
 ### Requirement: Referências do Material Design 3
 O design system SHALL seguir as regras de sistema do Material Design 3 (paleta tonal, papéis de cor, contraste por tom, escala de forma, movimento, elevação e escala tipográfica) e do Design for TV do Google, adaptadas ao Lume e registradas nesta spec. Componentes, abas em pílula, carrossel, menu escuro, camadas de estado, cor dinâmica e a fonte do M3 SHALL NOT entrar sem decisão do autor.
@@ -683,3 +687,55 @@ No painel `APARÊNCIA` (`x = 96..1184`), abaixo dos mini-cards e do divisor, o l
 #### Scenario: Visual do item "Todos os apps" no Dock nos três formatos
 - **WHEN** o modo `No Dock` está ativo em qualquer um dos três formatos (`Redondo`, `Quadrado` ou `Retangular`)
 - **THEN** o item `"Todos os apps"` exibe fundo sólido liso na cor de destaque ativa `--primary` (sem gradiente, com borda sutil de contraste quando `Preto` está ativo) e uma grade 3×3 de pontos circulares em `--on-primary` (centralizada em `Redondo`/`Quadrado` e à esquerda do rótulo traduzido `"Apps"` em `Retangular` 16:9), desenhada em SDF sem textura extra
+
+### Requirement: Nível tipográfico do relógio do quadro
+A hora do relógio do quadro SHALL usar o nível `--font-display` (64/72, peso 500, espaçamento 0, `--line-display`), exceção do autor à escala de 6 níveis do requisito "Tipografia", usado só por ela. A data do relógio do quadro SHALL usar `--font-primary` (22/28, peso 500).
+
+#### Scenario: Hora do relógio do quadro
+- **WHEN** o relógio do quadro é desenhado
+- **THEN** a hora tem 64 de tamanho e peso 500, e a data tem 22 e peso 500
+
+#### Scenario: Outro papel pede o nível de exibição
+- **WHEN** um componente que não é a hora do relógio do quadro pede `--font-display`
+- **THEN** o build do tema avisa, como para um tamanho fora da escala
+
+### Requirement: Painel Modo quadro na régua
+O painel "MODO QUADRO" SHALL ficar 24 abaixo do painel de aparência, e o painel de favoritos 24 abaixo dele. É um `.panel` (enchimento lateral de 32 e vertical de 24) com o cabeçalho "MODO QUADRO" em `--primary` e, 24 abaixo, linhas `.editor-row` de 64 com passo de 72, com chips de 40 (raio 20), chave Liga/Desliga e o `.button-secondary` `Visualizar` alinhados em `x = 1160`. A altura acompanha as linhas visíveis.
+
+#### Scenario: Painel com todas as linhas
+- **WHEN** o modo quadro está ligado com o relógio `Fixo` e a tela é medida em 1280x720
+- **THEN** o painel mostra 5 linhas de 64 com passo de 72 (a última é o botão `Visualizar`, sem caixa), controles alinhados em `x = 1160`, e o painel de favoritos começa 24 abaixo dele
+
+#### Scenario: Botão Visualizar
+- **WHEN** o modo quadro está ligado
+- **THEN** `Visualizar` aparece sozinho na última posição do painel, sem caixa `.editor-row` nem rótulo, como o botão secundário do "Restaurar padrão" (48 de altura, raio 12, contorno `--border`), centrado no passo de 72 e terminando em `x = 1160`, e em foco ganha o anel azul e a escala 1,04
+
+#### Scenario: Painel recolhido
+- **WHEN** o modo quadro está `Desligado`
+- **THEN** o painel mostra só o cabeçalho e a linha "Ativar depois de"
+
+### Requirement: Relógio do quadro na régua
+O relógio do quadro SHALL ser um bloco com a hora e, opcionalmente, a data, com a linha-base 44 abaixo da da hora, ambas em `--text` com `--text-shadow`. Nos cantos, o bloco SHALL alinhar à esquerda em x=64 ou à direita em x=1216, com o topo da tinta da hora em y=56 (em cima) ou a última linha-base em y=664 (embaixo); no centro, SHALL ficar centrado em x=640 com o centro de tinta em y=360.
+
+#### Scenario: Canto superior direito
+- **WHEN** o relógio do quadro está em `Sup. dir.` com data, em 1280x720
+- **THEN** a tinta da hora começa em y=56 e termina em x=1216, e a data, alinhada à direita, tem a linha-base 44 abaixo da linha-base da hora
+
+#### Scenario: Canto inferior com e sem data
+- **WHEN** o relógio está em `Inf. esq.`, primeiro sem data e depois com data
+- **THEN** a última linha-base fica em y=664 nos dois casos: sem data é a da hora e, com data, a hora sobe 44
+
+### Requirement: Movimento do modo quadro
+A interface SHALL sumir na entrada do modo quadro em 450 ms (`--frame-fade-out`, `--duration-long1` com `--easing-standard`) e voltar em 250 ms (`--frame-fade-in`, `--duration-medium1` com `--easing-standard-decelerate`). Enquanto some, a barra superior SHALL subir e o resto da tela descer até `--frame-shift` (16), na proporção do fade. O relógio do quadro SHALL aparecer e sumir no mesmo tempo, no sentido oposto, e no modo `Alternando` SHALL trocar de canto num corte seco.
+
+#### Scenario: Entrada suave
+- **WHEN** o prazo do modo quadro vence
+- **THEN** a barra sobe e o dock desce 16 enquanto somem em 450 ms, e o relógio do quadro aparece no mesmo tempo, parado no lugar
+
+#### Scenario: Volta rápida
+- **WHEN** o usuário pressiona uma tecla no modo quadro
+- **THEN** a interface volta inteira em 250 ms, assentando no lugar
+
+#### Scenario: Troca de canto
+- **WHEN** o relógio `Alternando` muda de canto na virada do minuto
+- **THEN** o quadro seguinte já mostra o relógio no canto novo, sem quadros intermediários

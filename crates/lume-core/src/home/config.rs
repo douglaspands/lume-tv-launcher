@@ -102,6 +102,167 @@ impl DockIconShape {
     }
 }
 
+/// Idle time before the Home screen turns into a picture frame ("Modo quadro").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FrameAfter {
+    /// Never (default).
+    #[default]
+    Off,
+    Min1,
+    Min5,
+    Min10,
+    Min30,
+}
+
+impl FrameAfter {
+    pub const ALL: [FrameAfter; 5] = [
+        FrameAfter::Off,
+        FrameAfter::Min1,
+        FrameAfter::Min5,
+        FrameAfter::Min10,
+        FrameAfter::Min30,
+    ];
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            FrameAfter::Off => "off",
+            FrameAfter::Min1 => "1",
+            FrameAfter::Min5 => "5",
+            FrameAfter::Min10 => "10",
+            FrameAfter::Min30 => "30",
+        }
+    }
+
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+
+    /// The idle time in milliseconds, `None` when off.
+    pub const fn millis(&self) -> Option<u64> {
+        match self {
+            FrameAfter::Off => None,
+            FrameAfter::Min1 => Some(60_000),
+            FrameAfter::Min5 => Some(300_000),
+            FrameAfter::Min10 => Some(600_000),
+            FrameAfter::Min30 => Some(1_800_000),
+        }
+    }
+}
+
+/// The picture frame clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FrameClock {
+    /// No clock (default).
+    #[default]
+    Hidden,
+    /// Always at [`FrameSettings::position`].
+    Fixed,
+    /// Goes round the four corners, one step per minute.
+    Cycle,
+}
+
+impl FrameClock {
+    pub const ALL: [FrameClock; 3] = [FrameClock::Hidden, FrameClock::Fixed, FrameClock::Cycle];
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            FrameClock::Hidden => "hidden",
+            FrameClock::Fixed => "fixed",
+            FrameClock::Cycle => "cycle",
+        }
+    }
+
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+}
+
+/// Where the fixed picture frame clock sits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FrameClockPosition {
+    TopLeft,
+    /// Default.
+    #[default]
+    TopRight,
+    Center,
+    BottomLeft,
+    BottomRight,
+}
+
+impl FrameClockPosition {
+    pub const ALL: [FrameClockPosition; 5] = [
+        FrameClockPosition::TopLeft,
+        FrameClockPosition::TopRight,
+        FrameClockPosition::Center,
+        FrameClockPosition::BottomLeft,
+        FrameClockPosition::BottomRight,
+    ];
+
+    /// The corners in clockwise order, as the cycling clock visits them.
+    pub const CYCLE: [FrameClockPosition; 4] = [
+        FrameClockPosition::TopLeft,
+        FrameClockPosition::TopRight,
+        FrameClockPosition::BottomRight,
+        FrameClockPosition::BottomLeft,
+    ];
+
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            FrameClockPosition::TopLeft => "tl",
+            FrameClockPosition::TopRight => "tr",
+            FrameClockPosition::Center => "c",
+            FrameClockPosition::BottomLeft => "bl",
+            FrameClockPosition::BottomRight => "br",
+        }
+    }
+
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+}
+
+/// The "Modo quadro" choices (`frame_*` keys of `config.v1`). The default is the first use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FrameSettings {
+    pub after: FrameAfter,
+    pub clock: FrameClock,
+    /// Used only with [`FrameClock::Fixed`]; kept while other modes are chosen.
+    pub position: FrameClockPosition,
+    /// Whether the date shows under the time (only with a visible clock).
+    pub date: bool,
+}
+
+impl FrameSettings {
+    fn write(&self, kv: &mut Kv) {
+        kv.set("frame_after", self.after.as_str());
+        kv.set("frame_clock", self.clock.as_str());
+        kv.set("frame_clock_pos", self.position.as_str());
+        kv.set("frame_date", if self.date { "1" } else { "0" });
+    }
+
+    /// Missing or unknown values fall back to the defaults.
+    fn read(kv: &Kv) -> FrameSettings {
+        FrameSettings {
+            after: kv
+                .get("frame_after")
+                .and_then(FrameAfter::from_str)
+                .unwrap_or_default(),
+            clock: kv
+                .get("frame_clock")
+                .and_then(FrameClock::from_str)
+                .unwrap_or_default(),
+            position: kv
+                .get("frame_clock_pos")
+                .and_then(FrameClockPosition::from_str)
+                .unwrap_or_default(),
+            date: kv.get("frame_date") == Some("1"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeConfig {
     /// Favorite apps, left to right.
@@ -124,6 +285,8 @@ pub struct HomeConfig {
     /// Position of the fixed "All apps" slot in the Dock when `tabless_mode == TablessMode::Dock`.
     /// `None` places it at the end (`favorites.len()`). Always clamped to `0..=favorites.len()`.
     pub all_apps_dock_index: Option<usize>,
+    /// The "Modo quadro" choices.
+    pub frame: FrameSettings,
 }
 
 impl HomeConfig {
@@ -149,6 +312,7 @@ impl HomeConfig {
             tabs_align: TabsAlign::Left,
             tabless_mode: TablessMode::Slide,
             all_apps_dock_index: None,
+            frame: FrameSettings::default(),
         }
     }
 
@@ -359,6 +523,7 @@ impl HomeConfig {
                 index.min(self.favorites.len()).to_string(),
             );
         }
+        self.frame.write(&mut kv);
         kv
     }
 
@@ -420,6 +585,7 @@ impl HomeConfig {
             tabs_align,
             tabless_mode,
             all_apps_dock_index,
+            frame: FrameSettings::read(kv),
         })
     }
 
@@ -484,6 +650,7 @@ mod tests {
             tabs_align: TabsAlign::Left,
             tabless_mode: TablessMode::Slide,
             all_apps_dock_index: None,
+            frame: FrameSettings::default(),
         }
     }
 
@@ -890,6 +1057,7 @@ mod tests {
             tabs_align: TabsAlign::Center,
             tabless_mode: TablessMode::Dock,
             all_apps_dock_index: Some(1),
+            frame: FrameSettings::default(),
         };
         let path = temp("personalization-roundtrip");
         config.save(&path).unwrap();
@@ -947,12 +1115,103 @@ mod tests {
     }
 
     #[test]
+    fn frame_values_round_trip_one_by_one() {
+        for after in FrameAfter::ALL {
+            assert_eq!(FrameAfter::from_str(after.as_str()), Some(after));
+        }
+        for clock in FrameClock::ALL {
+            assert_eq!(FrameClock::from_str(clock.as_str()), Some(clock));
+        }
+        for position in FrameClockPosition::ALL {
+            assert_eq!(
+                FrameClockPosition::from_str(position.as_str()),
+                Some(position)
+            );
+        }
+        for (i, after) in FrameAfter::ALL.into_iter().enumerate() {
+            for date in [false, true] {
+                let config = HomeConfig {
+                    frame: FrameSettings {
+                        after,
+                        clock: FrameClock::ALL[i % 3],
+                        position: FrameClockPosition::ALL[i],
+                        date,
+                    },
+                    ..sample()
+                };
+                let path = temp(&format!("frame-roundtrip-{i}-{date}"));
+                config.save(&path).unwrap();
+                assert_eq!(HomeConfig::load(&path), Some(config));
+            }
+        }
+        let path = temp("frame-keys");
+        HomeConfig {
+            frame: FrameSettings {
+                after: FrameAfter::Min10,
+                clock: FrameClock::Fixed,
+                position: FrameClockPosition::BottomLeft,
+                date: true,
+            },
+            ..sample()
+        }
+        .save(&path)
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for key in [
+            "frame_after=10",
+            "frame_clock=fixed",
+            "frame_clock_pos=bl",
+            "frame_date=1",
+        ] {
+            assert!(text.contains(key), "{key} in {text}");
+        }
+    }
+
+    #[test]
+    fn an_old_file_without_frame_keys_opens_with_the_frame_mode_off() {
+        let path = temp("frame-old");
+        let mut kv = Kv::new();
+        kv.set("favorites", "com.netflix.ninja,com.spotify.tv.android");
+        kv.set("tabs_visible", "0");
+        storage::save(&path, VERSION, &kv).unwrap();
+        let config = HomeConfig::load(&path).unwrap();
+        assert_eq!(config.frame, FrameSettings::default());
+        assert_eq!(config.frame.after, FrameAfter::Off);
+        assert_eq!(config.frame.clock, FrameClock::Hidden);
+        assert_eq!(config.frame.position, FrameClockPosition::TopRight);
+        assert!(!config.frame.date);
+        assert!(!config.tabs_visible);
+        assert_eq!(config.favorites.len(), 2);
+    }
+
+    #[test]
+    fn unknown_frame_values_fall_back_to_the_defaults() {
+        let path = temp("frame-unknown");
+        let mut kv = Kv::new();
+        kv.set("favorites", "a");
+        kv.set("frame_after", "7");
+        kv.set("frame_clock", "spinning");
+        kv.set("frame_clock_pos", "middle");
+        kv.set("frame_date", "yes");
+        storage::save(&path, VERSION, &kv).unwrap();
+        let config = HomeConfig::load(&path).unwrap();
+        assert_eq!(config.frame, FrameSettings::default());
+    }
+
+    #[test]
+    fn first_use_has_the_frame_mode_off() {
+        let config = HomeConfig::first_use(&catalog(&[NETFLIX]));
+        assert_eq!(config.frame, FrameSettings::default());
+    }
+
+    #[test]
     fn dock_all_apps_extra_slot_reorders_and_cannot_be_removed() {
         let mut config = HomeConfig {
             favorites: (0..MAX_FAVORITES).map(|i| format!("app{i}")).collect(),
             tabs_visible: false,
             tabless_mode: TablessMode::Dock,
             all_apps_dock_index: None,
+            frame: FrameSettings::default(),
             ..sample()
         };
         assert!(config.favorites_full());

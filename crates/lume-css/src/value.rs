@@ -349,7 +349,7 @@ fn parse_outline(v: &str) -> Result<Outline, String> {
     }
 }
 
-fn parse_shadow(v: &str) -> Result<Option<Shadow>, String> {
+pub(crate) fn parse_shadow(v: &str) -> Result<Option<Shadow>, String> {
     if v == "none" {
         return Ok(None);
     }

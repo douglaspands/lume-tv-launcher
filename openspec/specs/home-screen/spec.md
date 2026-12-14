@@ -169,3 +169,14 @@ No modo `Sem abas` + `No Dock`, o dock SHALL incluir o item fixo `"Todos os apps
 #### Scenario: Menu de contexto do item "Todos os apps"
 - **WHEN** o foco está no item "Todos os apps" do dock (com pelo menos um favorito) e o usuário pressiona Menu
 - **THEN** o menu de contexto exibe apenas "Mover", sem "Remover do Início" nem "Informações do app"
+
+### Requirement: Tela Início no modo quadro
+No modo quadro (spec `frame-mode`), a tela Início SHALL exibir só o papel de parede e, se escolhido, o relógio do quadro, como exceção ao requisito "Conteúdo da tela Início": a barra superior, o dock e os elementos dos modos sem abas SHALL ficar ocultos até a interface voltar.
+
+#### Scenario: Modo quadro ativo
+- **WHEN** o modo quadro começa na tela Início
+- **THEN** a barra superior, o dock e os elementos dos modos sem abas somem, e fica o papel de parede com o relógio do quadro, se escolhido
+
+#### Scenario: Interface de volta
+- **WHEN** o usuário pressiona uma tecla no modo quadro
+- **THEN** a tela Início volta a seguir o requisito "Conteúdo da tela Início"

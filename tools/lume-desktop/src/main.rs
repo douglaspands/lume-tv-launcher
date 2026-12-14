@@ -3,6 +3,28 @@
 use lume_desktop::demo::{self, Setup};
 use lume_desktop::{cli, png_out, screenshot};
 
+/// What the demo app starts with, from the command line.
+fn setup_of(options: &cli::Options) -> Setup {
+    use lume_core::home::config::{FrameAfter, FrameSettings};
+    let frame = options.frame_mode().then(|| {
+        let (clock, position) = options.frame_clock.unwrap_or_default();
+        FrameSettings {
+            after: FrameAfter::Min1,
+            clock,
+            position: position.unwrap_or_default(),
+            date: options.frame_date,
+        }
+    });
+    Setup {
+        locale: options.locale.clone(),
+        pseudo_locale: options.pseudo_locale,
+        is_24h: !options.clock_12h,
+        favorites: options.favorites,
+        frame,
+        frame_after_ms: options.frame_after_secs.map(|s| s * 1000),
+    }
+}
+
 fn fail(message: &str) -> ! {
     eprintln!("error: {message}");
     std::process::exit(2);
@@ -50,12 +72,7 @@ fn main() {
     };
 
     let Some((screen, path)) = &options.screenshot else {
-        let setup = Setup {
-            locale: options.locale.clone(),
-            pseudo_locale: options.pseudo_locale,
-            is_24h: !options.clock_12h,
-            favorites: options.favorites,
-        };
+        let setup = setup_of(&options);
         // LUME_EXIT_AFTER_MS closes the window by itself, for smoke tests.
         let exit_after = std::env::var("LUME_EXIT_AFTER_MS")
             .ok()
@@ -80,12 +97,7 @@ fn main() {
         "banner" => screenshot::save(path, width, height, screenshot::draw_banner),
         "home" | "apps" | "settings" | "tvinfo" | "about" | "editor" | "tools" | "tool-display"
         | "tool-picture" | "tool-remote" | "tool-audio" | "tool-storage" | "receive" => {
-            let setup = Setup {
-                locale: options.locale.clone(),
-                pseudo_locale: options.pseudo_locale,
-                is_24h: !options.clock_12h,
-                favorites: options.favorites,
-            };
+            let setup = setup_of(&options);
             let mut app = demo::app_with(&setup);
             // The keys that lead to each screen from the Home tab.
             let to_settings = "up,right,down,down,right,ok";
@@ -115,15 +127,28 @@ fn main() {
             screenshot::render_app(width, height, &mut app, &keys, options.splash)
                 .and_then(|pixels| png_out::write_rgba(path, width, height, &pixels))
         }
+        // The Home screen turned into a picture frame (with the clock of --frame-clock).
+        "frame" => {
+            let mut app = demo::app_with(&setup_of(&options));
+            let keys = match &options.keys {
+                Some(list) => demo::parse_keys(list).unwrap_or_else(|e| fail(&e)),
+                None => Vec::new(),
+            };
+            screenshot::render_app_then(
+                width,
+                height,
+                &mut app,
+                &keys,
+                options.splash,
+                |app| app.force_frame(),
+                &[],
+            )
+            .and_then(|pixels| png_out::write_rgba(path, width, height, &pixels))
+        }
         // Serves the Receive image screen for real (a phone or a browser on this network can send a
         // picture), then shoots the Adjust screen it opens. LUME_SERVE_SECS: how long to wait (120).
         "receive-live" => {
-            let setup = Setup {
-                locale: options.locale.clone(),
-                pseudo_locale: options.pseudo_locale,
-                is_24h: !options.clock_12h,
-                favorites: options.favorites,
-            };
+            let setup = setup_of(&options);
             let mut app = demo::app_with(&setup);
             let keys = demo::parse_keys(
                 "up,right,down,down,right,ok,ok,right,right,right,right,right,right,ok",
@@ -143,12 +168,7 @@ fn main() {
             .and_then(|pixels| png_out::write_rgba(path, width, height, &pixels))
         }
         "confirm" => {
-            let setup = Setup {
-                locale: options.locale.clone(),
-                pseudo_locale: options.pseudo_locale,
-                is_24h: !options.clock_12h,
-                favorites: options.favorites,
-            };
+            let setup = setup_of(&options);
             let mut app = demo::app_with(&setup);
             let image = match &options.image {
                 Some(path) => {
@@ -178,12 +198,7 @@ fn main() {
                     "unknown key mapping state '{other}' (keymap[-menu|-listen|-reserved|-picker|-pick-app|-confirm][-mapped])"
                 ))
             };
-            let setup = Setup {
-                locale: options.locale.clone(),
-                pseudo_locale: options.pseudo_locale,
-                is_24h: !options.clock_12h,
-                favorites: options.favorites,
-            };
+            let setup = setup_of(&options);
             let mut app = demo::app_with(&setup);
             if mapped {
                 demo::map_some_keys(&mut app);
@@ -196,7 +211,7 @@ fn main() {
                 .and_then(|pixels| png_out::write_rgba(path, width, height, &pixels))
         }
         other => fail(&format!(
-            "unknown screen '{other}' (available: empty, logo, banner, home, apps, settings, tvinfo, about, editor, keymap, tools, tool-display, tool-picture, tool-remote, tool-audio, tool-storage, receive, confirm)"
+            "unknown screen '{other}' (available: empty, logo, banner, home, frame, apps, settings, tvinfo, about, editor, keymap, tools, tool-display, tool-picture, tool-remote, tool-audio, tool-storage, receive, confirm)"
         )),
     };
     match result {

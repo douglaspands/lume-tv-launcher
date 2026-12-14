@@ -426,7 +426,7 @@ fn generate(sheet: &lume_css::Stylesheet) -> String {
     out.push_str("};\n\n");
 
     // Color, length and transition variables become typed constants.
-    out.push_str("/// Theme variables (`--name` becomes `NAME`).\n#[allow(dead_code)]\npub mod vars {\n    use super::{Color, Curve, Transition};\n\n");
+    out.push_str("/// Theme variables (`--name` becomes `NAME`).\n#[allow(dead_code)]\npub mod vars {\n    use super::{Color, Curve, Shadow, Transition};\n\n");
     for (name, _) in &sheet.variables {
         let ident = name
             .trim_start_matches("--")
@@ -436,6 +436,17 @@ fn generate(sheet: &lume_css::Stylesheet) -> String {
             writeln!(out, "    pub const {ident}: Color = {};", color(c)).unwrap();
         } else if let Some(px) = sheet.length_variable(name) {
             writeln!(out, "    pub const {ident}: f32 = {px:?};").unwrap();
+        } else if let Some(s) = sheet.shadow_variable(name) {
+            writeln!(
+                out,
+                "    pub const {ident}: Shadow = Shadow {{ offset_x: {:?}, offset_y: {:?}, blur: {:?}, spread: {:?}, color: {} }};",
+                s.offset_x,
+                s.offset_y,
+                s.blur,
+                s.spread,
+                color(s.color)
+            )
+            .unwrap();
         } else if let Some(t) = sheet.transition_variable(name) {
             writeln!(
                 out,

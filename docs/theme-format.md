@@ -129,9 +129,9 @@ under 1 the edges stair-step once the TV upscales and sharpens the picture, over
 
 Only the components below, with at most one pseudo-class: `:focus` (D-pad focus), `:active` (selected) and `:disabled`.
 
-`.app` `.topbar` `.brand` `.tab` `.clock` `.icon-button` `.button` `.button-secondary` `.button-danger` `.section-title` `.tile` `.tile-label` `.dock` `.dock-label` `.editor-row` `.chip` `.panel` `.breadcrumb` `.settings-item` `.menu` `.menu-item` `.menu-note` `.menu-button` `.menu-button-danger` `.keycap` `.toast` `.page-title` `.page-subtitle` `.card-heading` `.about-heading` `.about-body` `.about-license`
+`.app` `.topbar` `.brand` `.tab` `.clock` `.icon-button` `.button` `.button-secondary` `.button-danger` `.section-title` `.tile` `.tile-label` `.dock` `.dock-label` `.editor-row` `.chip` `.panel` `.breadcrumb` `.settings-item` `.menu` `.menu-item` `.menu-note` `.menu-button` `.menu-button-danger` `.keycap` `.toast` `.page-title` `.page-subtitle` `.card-heading` `.about-heading` `.about-body` `.about-license` `.frame-clock` `.frame-date`
 
-`.brand` is the "Lume" wordmark in the top bar; `.page-title` and `.page-subtitle` are the header of secondary screens; `.card-heading` is the uppercase heading inside a card (TV statistics, favorites order); `.about-heading`, `.about-body` and `.about-license` are the three kinds of text of the About screen. No screen sets a font size, weight or letter spacing in code: they all come from these components.
+`.brand` is the "Lume" wordmark in the top bar; `.page-title` and `.page-subtitle` are the header of secondary screens; `.card-heading` is the uppercase heading inside a card (TV statistics, favorites order); `.about-heading`, `.about-body` and `.about-license` are the three kinds of text of the About screen; `.frame-clock` and `.frame-date` are the time and the date of the picture frame clock ("Modo quadro"). No screen sets a font size, weight or letter spacing in code: they all come from these components.
 
 ```css
 .tab { color: rgba(255, 255, 255, 0.7); }
@@ -167,7 +167,7 @@ Lengths are always in `px` of the 1280×720 logical canvas (or `0`).
 | `outline` | `<width> solid <color>` or `none` |
 | `outline-offset` | a length |
 | `box-shadow` | `<x> <y> <blur> [<spread>] <color>` (one shadow) or `none` |
-| `font-size` | a length on the type scale: 16, 18, 20, 22, 28 or 40px (any other size produces a warning and is drawn at the nearest one; below 16px is too small for a TV) |
+| `font-size` | a length on the type scale: 16, 18, 20, 22, 28 or 40px (any other size produces a warning and is drawn at the nearest one; below 16px is too small for a TV). 64px is the display level, allowed only in `.frame-clock` |
 | `font-weight` | an integer (e.g. 400, 700) |
 | `letter-spacing` | a length |
 | `padding` | 1 to 4 lengths |
@@ -230,6 +230,22 @@ The type scale has six even sizes, so the text lands on whole pixels at 1.5x (10
 .page-title { font-size: var(--font-title); font-weight: 800; letter-spacing: -0.8px; }
 .card-heading { font-size: var(--font-caption); font-weight: 800; letter-spacing: 1.2px; }
 ```
+
+One level sits outside the scale on purpose, by the author's decision: `--font-display` (64px, line `--line-display` 72px), the time of the picture frame clock. Only `.frame-clock` may use it; the build warns about any other component that asks for 64px. The frame clock text also takes `--text-shadow` (a shadow variable like the `--elevation-*` ones, drawn around the glyphs and never as a box), so it reads over any wallpaper without darkening it:
+
+```css
+:root {
+  --font-display: 64px;
+  --line-display: 72px;
+  --text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  --frame-fade-out: 450ms cubic-bezier(0.2, 0, 0, 1);
+  --frame-fade-in: 250ms cubic-bezier(0, 0, 0, 1);
+  --frame-shift: 16px;
+}
+.frame-clock { font-size: var(--font-display); line-height: var(--line-display); font-weight: 500; }
+```
+
+`--frame-fade-out` and `--frame-fade-in` time the interface fading out when the picture frame starts and coming back on a key; while it fades, the top bar rises and the rest of the screen sinks by up to `--frame-shift`, and they come back the same way.
 
 Lengths follow the 4-unit ruler of the design system (`openspec/specs/design-system`, "Régua de layout"): positions, sizes, padding, gaps and radii are multiples of 4.
 

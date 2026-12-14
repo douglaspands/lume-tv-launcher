@@ -20,6 +20,10 @@ pub const TEXT_SCREEN_DIM: Color = Color {
     a: 200,
 };
 
+/// The passes of [`Painter::text_shadowed`]: how far from the glyph, as a share of the blur, and
+/// how much of the shadow's alpha each pass takes.
+const SHADOW_RINGS: [(f32, f32); 3] = [(0.0, 0.35), (1.0 / 3.0, 0.12), (2.0 / 3.0, 0.05)];
+
 /// What a screen draws with for one frame.
 pub struct Painter<'a> {
     pub list: &'a mut DisplayList,
@@ -222,6 +226,51 @@ impl Painter<'_> {
     ) {
         self.text
             .draw_line(self.list, text, rect, align, style, color);
+    }
+
+    /// Text with its pen at `x` on the baseline `baseline`, over a shadow that follows the glyphs
+    /// (`--text-shadow`): the glyphs are drawn in the shadow color first, offset and spread in two
+    /// rings around the center, so it reads over any picture without darkening it. Faded by
+    /// `opacity`.
+    pub fn text_shadowed(
+        &mut self,
+        text: &str,
+        x: f32,
+        baseline: f32,
+        style: &ComputedStyle,
+        opacity: f32,
+    ) {
+        let opacity = opacity.clamp(0.0, 1.0) * style.opacity;
+        let text_style = Painter::text_style(style);
+        let shadow = crate::theme::vars::TEXT_SHADOW;
+        if shadow.color.a > 0 && opacity > 0.0 {
+            // (radius as a share of the blur, share of the shadow's alpha per pass): the center,
+            // then 8 passes at a third and 8 at two thirds of the blur, fainter outwards.
+            for (reach, share) in SHADOW_RINGS {
+                let radius = shadow.blur * reach;
+                let passes = if radius > 0.0 { 8 } else { 1 };
+                let color = fade(shadow.color, opacity * share);
+                for i in 0..passes {
+                    let angle = i as f32 * std::f32::consts::TAU / passes as f32;
+                    self.text.draw(
+                        self.list,
+                        text,
+                        x + shadow.offset_x + radius * angle.cos(),
+                        baseline + shadow.offset_y + radius * angle.sin(),
+                        &text_style,
+                        color,
+                    );
+                }
+            }
+        }
+        self.text.draw(
+            self.list,
+            text,
+            x,
+            baseline,
+            &text_style,
+            fade(style.color, opacity),
+        );
     }
 
     /// The width `text` takes in the given style.

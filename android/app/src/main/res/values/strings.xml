@@ -132,6 +132,22 @@
     <string name="editor_access_peek">Peek</string>
     <string name="editor_access_dock">In Dock</string>
     <string name="editor_fixed_in_dock">Fixed in Dock</string>
+    <string name="editor_frame_mode">Picture frame</string>
+    <string name="editor_frame_after">Turn on after</string>
+    <string name="editor_frame_off">Off</string>
+    <string name="editor_frame_minutes">%1$d min</string>
+    <string name="editor_frame_clock">Clock</string>
+    <string name="editor_frame_clock_hidden">Hidden</string>
+    <string name="editor_frame_clock_fixed">Fixed</string>
+    <string name="editor_frame_clock_cycle">Moving</string>
+    <string name="editor_frame_position">Position</string>
+    <string name="editor_frame_pos_tl">Top left</string>
+    <string name="editor_frame_pos_tr">Top right</string>
+    <string name="editor_frame_pos_c">Center</string>
+    <string name="editor_frame_pos_bl">Bottom left</string>
+    <string name="editor_frame_pos_br">Bottom right</string>
+    <string name="editor_frame_date">Date</string>
+    <string name="editor_frame_preview_show">Show</string>
     <string name="editor_breadcrumb_edit">Edit</string>
     <string name="editor_title">Edit home screen</string>
     <string name="editor_done">Done</string>
@@ -406,4 +422,26 @@
     <string name="menu_remove_image">Remove</string>
     <string name="editor_remove_image_title">Remove your image?</string>
     <string name="editor_remove_image_body">The image sent from the phone is deleted from the TV. If it is the wallpaper, the Aurora comes back.</string>
+
+    <!-- Picture frame clock: the date under the time (weekday, day, month) -->
+    <string name="frame_date">%1$s, %3$s %2$d</string>
+    <string name="weekday_sunday">Sunday</string>
+    <string name="weekday_monday">Monday</string>
+    <string name="weekday_tuesday">Tuesday</string>
+    <string name="weekday_wednesday">Wednesday</string>
+    <string name="weekday_thursday">Thursday</string>
+    <string name="weekday_friday">Friday</string>
+    <string name="weekday_saturday">Saturday</string>
+    <string name="month_january">January</string>
+    <string name="month_february">February</string>
+    <string name="month_march">March</string>
+    <string name="month_april">April</string>
+    <string name="month_may">May</string>
+    <string name="month_june">June</string>
+    <string name="month_july">July</string>
+    <string name="month_august">August</string>
+    <string name="month_september">September</string>
+    <string name="month_october">October</string>
+    <string name="month_november">November</string>
+    <string name="month_december">December</string>
 </resources>

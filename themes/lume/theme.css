@@ -54,6 +54,9 @@
   --font-body: 20px;    /* base text, About body */
   --font-label: 18px;   /* buttons, dock bubble, toast, subtitle, breadcrumb, version, tile label, chip, panel */
   --font-caption: 16px; /* third-party licenses, card headings */
+  /* The author's exception to the scale: the time of the picture frame clock ("Modo quadro") and
+     nothing else; the build warns about any other component that uses it. */
+  --font-display: 64px;
   /* Each level is a package of size, line height and letter spacing (Material Design 3 type scale,
      adapted). The line heights are on the 4-unit ruler; they space the lines of multi-line text,
      while a single line is still placed by its baseline. */
@@ -63,6 +66,7 @@
   --line-body: 28px;
   --line-label: 24px;
   --line-caption: 24px;
+  --line-display: 72px;
   --tracking-title: -0.8px;
   --tracking-brand: -0.5px; /* the wordmark; the clock keeps 0 (author's decision) */
   --tracking-primary: 0px;
@@ -88,6 +92,9 @@
   --elevation-1: 0 4px 24px rgba(0, 0, 0, 0.45);  /* light cards: context menu, modal, dialog */
   --elevation-2: 0 8px 24px rgba(0, 0, 0, 0.4);   /* toast */
   --elevation-3: 0 16px 40px rgba(0, 0, 0, 0.45); /* dock */
+  /* The shadow of the picture frame clock text: it follows the glyphs, so the time reads over any
+     wallpaper while the wallpaper itself keeps no shadow (author's decision). */
+  --text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 
   /* Motion (Material Design 3): named easing curves and a scale of durations, 50 to 600 ms in steps
      of 50. Every transition uses one curve and one step; the build warns about any other duration.
@@ -113,6 +120,11 @@
      and the icons sliding to their new places when the favorites change. */
   --tab-fade: 180ms ease-out;
   --dock-reorder: 240ms ease-in-out;
+  /* The picture frame ("Modo quadro"): the interface fades out slowly and comes back at the
+     speed of the tab fade. */
+  --frame-fade-out: var(--duration-long1) var(--easing-standard);
+  --frame-fade-in: var(--duration-medium1) var(--easing-standard-decelerate);
+  --frame-shift: 16px;   /* the top bar rises and the rest sinks this far as they fade out */
 
   /* Focus */
   --focus-ring: 4px solid var(--primary);
@@ -607,4 +619,19 @@
   line-height: var(--line-label);
   font-weight: 500;
   box-shadow: var(--elevation-2);
+}
+
+/* The picture frame clock ("Modo quadro"): the time on the display level and the date under it,
+   both with --text-shadow over the bare wallpaper. */
+.frame-clock {
+  color: var(--text);
+  font-size: var(--font-display);
+  line-height: var(--line-display);
+  font-weight: 500;
+}
+.frame-date {
+  color: var(--text);
+  font-size: var(--font-primary);
+  line-height: var(--line-primary);
+  font-weight: 500;
 }

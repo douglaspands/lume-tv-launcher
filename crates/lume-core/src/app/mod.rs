@@ -13,6 +13,7 @@ mod custom_tests;
 mod dock;
 mod dock_move;
 mod editor;
+mod frame;
 mod home;
 mod keymap;
 mod page;
@@ -200,6 +201,8 @@ pub(super) enum Anim {
         dock: bool,
         slot: usize,
     },
+    /// How visible the interface is in the picture frame ("Modo quadro"), 1.0 (normal) to 0.0.
+    FrameUi,
 }
 
 /// The fade of the content when the tab changes (`--tab-fade`).
@@ -319,6 +322,14 @@ pub struct LumeApp {
     confirmation: Option<confirm::Confirmation>,
     /// Whether the platform was asked to keep the screen on (the Tools are open).
     keep_screen_on: bool,
+    /// The picture frame ("Modo quadro") and when its count started (the last key, or the last
+    /// frame the Home screen could not turn into a picture frame).
+    frame: frame::FrameState,
+    last_input_ms: u64,
+    /// The desktop harness's idle time for the picture frame, in place of the chosen one.
+    frame_after_override: Option<u64>,
+    /// The picture frame shown from the editor's "Show" button: it ends back in the editor.
+    frame_preview: bool,
     now_ms: u64,
 }
 
@@ -398,6 +409,10 @@ impl LumeApp {
             lingering: None,
             confirmation: None,
             keep_screen_on: false,
+            frame: frame::FrameState::Off,
+            last_input_ms: 0,
+            frame_after_override: None,
+            frame_preview: false,
             now_ms: 0,
         }
     }
@@ -551,6 +566,10 @@ impl LumeApp {
         if self.is_listening_key() {
             return self.listening_key(key);
         }
+        // In the picture frame a key, Home included, only brings the interface back.
+        if self.frame_key(now_ms) {
+            return vec![];
+        }
 
         // A key ends the splash at once and goes to the interface. Home does not: it is what brings
         // lume back, and it only decides which screen the splash reveals.
@@ -595,6 +614,10 @@ impl LumeApp {
         // 1. Listening for a key: Back cancels, a reserved key is refused, any other is recorded.
         if self.is_listening_key() {
             return self.listening_code(code);
+        }
+        // In the picture frame any key that reaches lume, mapped or not, only wakes it up.
+        if self.frame_key(now_ms) {
+            return vec![];
         }
         // The remote control test sees every code before the mapping, and runs none of them.
         if let Some(mut effects) = self.tool_keycode(code) {
@@ -871,6 +894,7 @@ impl LumeApp {
     /// lume left the screen (another app is in front).
     pub fn went_to_background(&mut self) -> Vec<Effect> {
         self.foreground = false;
+        self.frame_reset();
         // No port stays open while another app is in front.
         self.receive_to_background();
         self.tools_to_background()
@@ -879,6 +903,8 @@ impl LumeApp {
     /// lume is on the screen again.
     pub fn came_to_foreground(&mut self) {
         self.foreground = true;
+        // Back with the interface on screen; the count starts at the first frame.
+        self.frame_reset();
         self.receive_to_foreground();
         self.wake_pending = true;
         self.foreground_since = None;
@@ -985,7 +1011,13 @@ impl LumeApp {
             .is_animating(self.now_ms)
             .then_some(self.now_ms + crate::ui::animation::FRAME_MS);
         let mut consider = |t: u64| deadline = Some(deadline.map_or(t, |d: u64| d.min(t)));
-        consider(now_ms + self.clock.millis_to_next_minute());
+        // In the picture frame without a clock nothing visible changes with the minute.
+        if !self.frame_hides_minute() {
+            consider(now_ms + self.clock.millis_to_next_minute());
+        }
+        if let Some(at) = self.frame_deadline() {
+            consider(at);
+        }
         if let Some((_, until)) = &self.toast {
             consider(*until);
         }
@@ -1147,12 +1179,14 @@ impl LumeApp {
         if self.wake_pending {
             self.wake_pending = false;
             self.foreground_since = Some(now_ms);
+            self.frame_restart(now_ms);
         }
         if let Some((_, until)) = &self.toast {
             if now_ms >= *until {
                 self.toast = None;
             }
         }
+        self.frame_step(now_ms);
         self.splash_frame_start(now_ms);
         self.draw_splash_background(p);
         // A full-screen pattern of the Tools is drawn on the cleared frame, without wallpaper.
@@ -1166,6 +1200,8 @@ impl LumeApp {
                     (self.current_scroll_y() / PEEK_DIM_DISTANCE).clamp(0.0, 1.0),
                 ),
                 Screen::Main(Tab::Home) => (self.config.wallpaper, 0.0),
+                // The preview of the picture frame lifts the darkening as the editor fades out.
+                _ if self.frame_preview => (self.config.wallpaper, self.ui_opacity()),
                 _ => (self.config.wallpaper, 1.0),
             };
             p.wallpaper_at(wallpaper, dim_amount, self.wallpaper_reveal());
@@ -1187,6 +1223,13 @@ impl LumeApp {
             Screen::ReceiveImage => self.draw_receive(p),
             Screen::ConfirmImage => self.draw_confirm(p),
         }
+        if self.screen == Screen::Main(Tab::Home) || self.frame_preview {
+            // The picture frame (or its preview over the editor): the Home screen fades out over the bare wallpaper, and the
+            // frame clock fades in.
+            let start = self.content_start;
+            self.fade_ui(p, start);
+            self.draw_frame_clock(p);
+        }
         self.draw_context_menu(p);
         self.draw_toast(p);
         let content_end = self.bar_start.unwrap_or(p.list.len());
@@ -1197,6 +1240,7 @@ impl LumeApp {
             | Anim::MenuFade
             | Anim::Reveal
             | Anim::SplashLogo
+            | Anim::FrameUi
             | Anim::IconIn { .. } => 1.0,
             _ => 0.0,
         });

@@ -50,6 +50,8 @@ pub const COMPONENTS: &[&str] = &[
     "about-heading",
     "about-body",
     "about-license",
+    "frame-clock",
+    "frame-date",
 ];
 
 /// Smallest font size (in logical px) that does not produce a warning.
@@ -58,6 +60,13 @@ pub const MIN_FONT_SIZE: f32 = 16.0;
 /// The type scale: the only font sizes (in logical px) that do not produce a warning. All are
 /// even, so the text lands on whole pixels at 1.5x (1080p).
 pub const FONT_SCALE: &[f32] = &[16.0, 18.0, 20.0, 22.0, 28.0, 40.0];
+
+/// The display level (`--font-display`): the author's exception to the scale, used only by
+/// [`DISPLAY_COMPONENT`] (the time of the picture frame clock). Any other use produces a warning.
+pub const DISPLAY_FONT_SIZE: f32 = 64.0;
+
+/// The one component allowed to use [`DISPLAY_FONT_SIZE`].
+pub const DISPLAY_COMPONENT: &str = "frame-clock";
 
 /// The duration scale of Material Design 3 (`--duration-short1` to `--duration-long4`): 50 to 600 ms
 /// in steps of 50. Any other duration produces a warning, except the [`DURATION_EXCEPTIONS`].
@@ -121,6 +130,11 @@ impl Stylesheet {
     /// Length in px of a variable such as `--tab-underline`.
     pub fn length_variable(&self, name: &str) -> Option<f32> {
         value::parse_length(self.variable(name)?)
+    }
+
+    /// Shadow of a variable such as `--text-shadow` (`None` if it is not a shadow or is `none`).
+    pub fn shadow_variable(&self, name: &str) -> Option<Shadow> {
+        value::parse_shadow(self.variable(name)?).ok().flatten()
     }
 
     /// Duration and curve of a variable such as `--focus-time`.
@@ -609,6 +623,13 @@ impl<'a> Parser<'a> {
                                     d.line,
                                     format!("font-size of {px}px is below {MIN_FONT_SIZE}px and is hard to read on a TV"),
                                 );
+                            } else if px == DISPLAY_FONT_SIZE {
+                                if component != DISPLAY_COMPONENT {
+                                    self.warn(
+                                        d.line,
+                                        format!("font-size of {px}px (--font-display) is only for the '{DISPLAY_COMPONENT}' component"),
+                                    );
+                                }
                             } else if !FONT_SCALE.contains(&px) {
                                 self.warn(
                                     d.line,
