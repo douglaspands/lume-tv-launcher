@@ -467,6 +467,33 @@ fn font_size_outside_the_type_scale_warns() {
 }
 
 #[test]
+fn the_display_size_is_only_for_the_frame_clock() {
+    let p = parse(".frame-clock { font-size: 64px; }", "t.css");
+    assert!(p.diagnostics.is_empty(), "{:#?}", p.diagnostics);
+    for component in ["clock", "tile-label", "frame-date", "page-title"] {
+        let p = parse(&format!(".{component} {{ font-size: 64px; }}"), "t.css");
+        assert_eq!(p.diagnostics.len(), 1, "{component}");
+        assert_eq!(p.diagnostics[0].severity, Severity::Warning);
+        assert!(
+            p.diagnostics[0].message.contains("frame-clock"),
+            "{component}"
+        );
+    }
+}
+
+#[test]
+fn a_shadow_variable_is_read() {
+    let sheet = parse_ok(":root { --text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); --x: 4px; }");
+    let shadow = sheet.shadow_variable("--text-shadow").unwrap();
+    assert_eq!(
+        (shadow.offset_x, shadow.offset_y, shadow.blur),
+        (0.0, 2.0, 12.0)
+    );
+    assert_eq!(shadow.color.a, 153);
+    assert_eq!(sheet.shadow_variable("--x"), None);
+}
+
+#[test]
 fn duration_outside_the_scale_warns() {
     // A component asking for 170 ms: neither a step of the scale nor an exception.
     let p = parse(".tile { transition: 170ms ease-out; }", "t.css");
