@@ -175,12 +175,14 @@ pub fn is_ok_code(code: i32) -> bool {
 }
 
 /// Returns whether `code` is a reserved key: it keeps its native behavior and is never recorded
-/// by the key listening (D-pad arrows, OK, Home, Power, Sleep, Wake).
+/// by the key listening (D-pad arrows, OK, Home, Power, Sleep, Wake, TV input). The TV opens its
+/// own inputs menu on the input key, so a second request from lume would close it again.
 pub fn is_reserved_code(code: i32) -> bool {
     is_dpad_code(code)
         || is_ok_code(code)
         || DEFAULT_HOME.contains(&code)
         || POWER_KEYCODES.contains(&code)
+        || code == KEYCODE_TV_INPUT
 }
 
 /// Returns whether `code` is protected against custom mapping (reserved or Back).
@@ -1087,8 +1089,32 @@ impl KeyMap {
             }
         }
 
+        // Mappings saved by older versions may hold the inputs key.
+        needs_save |= map.drop_input_key();
         map.rebuild_lookup();
         (map, needs_save)
+    }
+
+    /// Takes the TV input key out of every target; a shortcut left without keys goes away.
+    /// Returns whether anything changed. The caller rebuilds the lookup.
+    fn drop_input_key(&mut self) -> bool {
+        let mut dropped = false;
+        let mut strip = |codes: &mut Vec<i32>| {
+            let before = codes.len();
+            codes.retain(|&code| code != KEYCODE_TV_INPUT);
+            dropped |= codes.len() != before;
+        };
+        strip(&mut self.bindings[Key::Menu.index()]);
+        strip(&mut self.inputs);
+        for (_, codes) in &mut self.settings {
+            strip(codes);
+        }
+        for (_, codes) in &mut self.apps {
+            strip(codes);
+        }
+        self.settings.retain(|(_, codes)| !codes.is_empty());
+        self.apps.retain(|(_, codes)| !codes.is_empty());
+        dropped
     }
 
     /// Saves the key mapping to disk.
@@ -1371,7 +1397,9 @@ mod tests {
             assert!(!is_back_code(code));
         }
 
-        for &code in &[82, 174, 178, 165, 172, 183, 184, 185, 186, 24, 25, 164] {
+        assert!(is_reserved_code(KEYCODE_TV_INPUT));
+
+        for &code in &[82, 174, 165, 172, 183, 184, 185, 186, 24, 25, 164] {
             assert!(!is_protected_code(code));
         }
     }
@@ -1489,16 +1517,58 @@ mod tests {
         // And conflict resolution removes 174 from App
         assert!(!map.has_app("com.google.android.youtube.tv"));
 
-        // Remove code from Inputs
-        assert_eq!(map.codes_for(&target_inputs), &[178]);
-        map.remove_code(&target_inputs, 178);
+        // Inputs has no key from the factory; another one can be added and removed
         assert_eq!(map.codes_for(&target_inputs), &[]);
+        assert!(map.is_target_default(&target_inputs));
+        assert!(map.add_code(&target_inputs, 185));
         assert!(!map.is_target_default(&target_inputs));
+        map.remove_code(&target_inputs, 185);
+        assert_eq!(map.codes_for(&target_inputs), &[]);
 
         // Reset target Inputs
+        map.add_code(&target_inputs, 185);
         map.reset_target(&target_inputs);
-        assert_eq!(map.codes_for(&target_inputs), &[178]);
+        assert_eq!(map.codes_for(&target_inputs), &[]);
         assert!(map.is_target_default(&target_inputs));
+    }
+
+    #[test]
+    fn the_input_key_is_refused_by_every_target() {
+        let mut map = KeyMap::default();
+        for target in [
+            KeyTarget::Command(CommandTarget::Menu),
+            KeyTarget::Command(CommandTarget::Inputs),
+            KeyTarget::Setting(SettingShortcut::Sleep),
+            KeyTarget::App("com.google.android.youtube.tv".to_string()),
+        ] {
+            assert!(!map.add_code(&target, KEYCODE_TV_INPUT), "{target:?}");
+        }
+        assert!(map.is_all_default());
+        assert_eq!(map.action_for(KEYCODE_TV_INPUT), None);
+    }
+
+    #[test]
+    fn a_saved_input_key_is_dropped_and_the_file_rewritten() {
+        let d = dir("drop_input_key");
+        let path = d.join("keys.v1");
+        let old = "lume=1\nup=19\ndown=20\nleft=21\nright=22\nok=23,66,160,96\nback=4,111,97\nhome=3\nmenu=82,178\ninputs=178,185\ncfg.sleep=178\ncfg.wifi=178,183\napp.a.b=178\napp.c.d=184\n#end\n";
+        fs::write(&path, old).unwrap();
+
+        let loaded = KeyMap::load_or_heal(&path);
+        assert_eq!(loaded.codes(Key::Menu), &[82]);
+        assert_eq!(loaded.inputs(), &[185]);
+        assert_eq!(
+            loaded.codes_for(&KeyTarget::Setting(SettingShortcut::Wifi)),
+            &[183]
+        );
+        assert!(!loaded.has_setting(SettingShortcut::Sleep));
+        assert!(!loaded.has_app("a.b"));
+        assert_eq!(loaded.codes_for(&KeyTarget::App("c.d".to_string())), &[184]);
+        assert_eq!(loaded.action_for(KEYCODE_TV_INPUT), None);
+
+        let saved = fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("178"), "{saved}");
+        assert!(!saved.contains("cfg.sleep") && !saved.contains("app.a.b"));
     }
 
     #[test]

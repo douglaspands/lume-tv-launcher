@@ -16,6 +16,7 @@ use android_activity::{AndroidApp, AndroidAppWaker, InputStatus, MainEvent, Poll
 use bridge::{unix_seconds, Bridge};
 use egl::Graphics;
 use lume_core::app::{Effect, Key};
+use lume_core::keys::KEYCODE_TV_INPUT;
 use lume_core::memory::Buffer;
 use lume_core::render::Backend;
 use lume_core::shell::protocol::Changed;
@@ -440,8 +441,12 @@ impl Runtime {
                         // so they do not disappear; while a key is being recorded, all are lume's.
                         // The remote control test shows every code, the unused ones too; the
                         // volume keys are shown and still left to the system.
+                        // The TV input key reaches lume too (it wakes the picture frame), but
+                        // stays the system's: the TV opens its own inputs menu on it.
                         let remote_test = app.is_remote_test_open();
-                        if remote_test && matches!(code, 24 | 25 | 164) {
+                        if code == KEYCODE_TV_INPUT
+                            || (remote_test && matches!(code, 24 | 25 | 164))
+                        {
                             if key.action() == KeyAction::Down {
                                 pressed_codes.push(code);
                             }

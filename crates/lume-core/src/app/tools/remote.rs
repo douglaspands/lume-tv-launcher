@@ -252,12 +252,15 @@ fn key_name(code: i32, t: &Translator) -> String {
     t.get(id).into_owned()
 }
 
-/// The power and volume keys: the system's, whatever the mapping says.
+/// The power, volume and TV input keys: the system's, whatever the mapping says.
 fn is_system_code(code: i32) -> bool {
     keys::POWER_KEYCODES.contains(&code)
         || matches!(
             code,
-            keys::KEYCODE_VOLUME_UP | keys::KEYCODE_VOLUME_DOWN | keys::KEYCODE_VOLUME_MUTE
+            keys::KEYCODE_VOLUME_UP
+                | keys::KEYCODE_VOLUME_DOWN
+                | keys::KEYCODE_VOLUME_MUTE
+                | keys::KEYCODE_TV_INPUT
         )
 }
 
@@ -529,6 +532,11 @@ mod tests {
             rig.app.remote_action_text(keys::KEYCODE_VOLUME_UP),
             "Reservada ao sistema"
         );
+        assert_eq!(
+            rig.app.remote_action_text(keys::KEYCODE_TV_INPUT),
+            "Reservada ao sistema"
+        );
+        assert_eq!(code_text(keys::KEYCODE_TV_INPUT), "KEYCODE_TV_INPUT (178)");
     }
 
     #[test]
