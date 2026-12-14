@@ -3738,7 +3738,7 @@ mod keymap {
     #[test]
     fn a_disabled_restore_never_takes_the_focus() {
         let mut rig = opened();
-        open_menu_of(&mut rig, CMD_BASE + 1);
+        open_menu_of(&mut rig, CMD_BASE);
         for _ in 0..6 {
             rig.press(Key::Down);
         }
@@ -3770,9 +3770,11 @@ mod keymap {
             "back on the row it came from"
         );
 
-        // The same key given to the other command leaves the first.
-        open_menu_of(&mut rig, CMD_BASE + 1);
-        choose(&mut rig, MenuAction::AddKey);
+        // The same key given to the other command leaves the first. It has no key yet, so OK
+        // goes straight to the listening.
+        assert!(rig.app.focus_for_test(CMD_BASE + 1));
+        rig.press(Key::Ok);
+        assert!(rig.app.is_listening_key());
         rig.code(100);
         assert!(rig.app.keys.inputs().contains(&100));
         assert!(!rig.app.keys.codes(Key::Menu).contains(&100));
@@ -3781,9 +3783,7 @@ mod keymap {
     #[test]
     fn a_command_without_keys_goes_straight_to_the_listening() {
         let mut rig = opened();
-        rig.app
-            .keys
-            .remove_code(&KeyTarget::Command(CommandTarget::Inputs), 178);
+        assert!(rig.app.keys.inputs().is_empty(), "no key from the factory");
         rig.frame();
         assert!(rig.app.focus_for_test(CMD_BASE + 1));
         rig.press(Key::Ok);
@@ -3799,7 +3799,9 @@ mod keymap {
         assert!(!rig.app.keymap.reserved_warning);
         let before = rig.app.keys.clone();
         // Arrows, OK (all four codes), Home and the power keys: the warning, nothing recorded.
-        for code in [19, 20, 21, 22, 23, 66, 160, 96, 3, 26, 177, 223, 224, 276] {
+        for code in [
+            19, 20, 21, 22, 23, 66, 160, 96, 3, 26, 177, 178, 223, 224, 276,
+        ] {
             let effects = rig.code(code);
             assert!(effects.is_empty(), "{code}");
             assert!(rig.app.is_listening_key(), "{code} does not cancel");
@@ -4157,7 +4159,7 @@ mod keymap {
         assert!(rig.app.keys.is_all_default());
         assert!(rig.app.keys.setting_shortcuts().is_empty());
         assert!(rig.app.keys.app_shortcuts().is_empty());
-        assert_eq!(rig.app.keys.inputs(), &[178]);
+        assert!(rig.app.keys.inputs().is_empty());
     }
 
     #[test]
@@ -5001,6 +5003,18 @@ mod frame_mode {
         assert!(rig.app.frame_active());
     }
 
+    /// The TV input key has no action, but it is a key like any other for the count.
+    #[test]
+    fn the_tv_input_key_restarts_the_count() {
+        let mut rig = rig_with(FrameAfter::Min1, FrameClock::Hidden);
+        rig.advance(50_000);
+        assert!(rig.app.handle_keycode(178, rig.now).is_empty());
+        rig.advance(MINUTE - 1_000);
+        assert!(!rig.app.frame_active(), "one minute counts from the key");
+        rig.advance(1_000);
+        assert!(rig.app.frame_active());
+    }
+
     #[test]
     fn off_never_starts() {
         let mut rig = rig_with(FrameAfter::Off, FrameClock::Hidden);
@@ -5167,7 +5181,7 @@ mod frame_mode {
         assert!(!rig.app.frame_active());
         rig.advance(300);
         enter(&mut rig);
-        // The inputs key leaves lume normally; here it only wakes the interface.
+        // The TV input key is the system's: it wakes the interface and asks for nothing.
         assert!(rig.app.handle_keycode(178, rig.now).is_empty());
         assert!(!rig.app.frame_active());
     }

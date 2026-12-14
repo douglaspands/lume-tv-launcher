@@ -123,6 +123,9 @@ Segunda TV de teste: AIWA SMART TV (KTC, 1280x720, ~913 MB de RAM, `low_ram`). O
 - O Android da TCL encerra o processo do Lume em segundo plano quando um app pesado abre; o retorno é então uma abertura a frio.
 - Botão Menu: a TCL envia `KEYCODE_MENU` (82), a AIWA `KEYCODE_BOOKMARK` (174); os dois abrem o menu de contexto. Para achar o código
   de um botão novo, o Lume registra os que ignora: `adb logcat | grep "not used"` (na AIWA, `getevent` não vê o controle IR).
+- Tecla de entradas (`KEYCODE_TV_INPUT`, 178): é do sistema. A TCL abre o menu de entradas no `ACTION_DOWN` e entrega a tecla ao
+  app assim mesmo; um segundo pedido fecha o menu. O Lume não a mapeia nem age sobre ela (só acorda o modo quadro) e devolve
+  `Unhandled`.
 - Na AIWA, `screencap -p` escreve texto antes do PNG (corte até `\x89PNG`). Instale pelo `scripts/tv-install.sh`, que confere o
   `Success` do `adb install` (um `tail -1` esconde a falha de assinatura).
 

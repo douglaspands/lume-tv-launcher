@@ -335,6 +335,17 @@ APK de release da change `escala-tipografica` (3,40 MB; a fonte de ícones, agor
 - `screencap -p` na AIWA escreve duas linhas de texto antes do PNG: corte até o cabeçalho `\x89PNG`.
 - **TCL:** o botão Menu do controle chega como `KEYCODE_MENU` (82) e abre o menu (conferido pelo autor).
 
+## Botão de fontes: a tecla 178 é do sistema (change `tecla-entradas-do-sistema`, 2026-12-14)
+
+- **TCL (Android 11, Lume 0.10.1):** o sistema pede o menu de fontes já no `ACTION_DOWN` de `KEYCODE_TV_INPUT` (178) e entrega
+  a tecla ao app assim mesmo. O Lume pedia o menu de novo e o segundo pedido o fechava (o serviço do menu alterna): com o Lume na
+  tela, cada toque gerava dois `SHOW_WINDOW`; com os Ajustes do Android na frente, um só. Devolver `Unhandled` não impede o
+  primeiro pedido, então o Lume não faz o segundo.
+- **TCL, depois da correção (2026-12-14):** com o botão do controle o menu abre e fica aberto, sem `VIEW_INPUTS` do Lume, e o
+  modo quadro acorda (conferido pelo autor).
+- **AIWA:** a 178 injetada por adb fica com o sistema e nem chega aos apps.
+  A correção **não foi testada na AIWA** (indisponível em 2026-12-14, decisão do autor), nem o botão físico de fontes.
+
 ## Splash (change `splash`, 2026-10-20)
 
 APK de release da change `splash` (3,28 MB), as duas TVs reiniciadas antes das medidas. Os tempos vêm dos logs do Lume,
