@@ -48,11 +48,19 @@ O papel de parede SHALL ser desenhado com um texel por pixel do buffer de render
 - **THEN** a imagem tem dither na resolução do buffer, e nenhuma faixa contínua de pixels com o mesmo valor ao longo do degradê passa de 32 px de largura
 
 ### Requirement: Legibilidade sobre o papel de parede
-Decisão do autor (2026-10-21): os papéis de parede SHALL NOT levar sombra assada no topo nem na base (o autor achou o efeito feio). O logo, as abas, a engrenagem e o relógio da barra superior, na tela Início, podem ficar abaixo de 4,5:1 de contraste sobre os papéis mais claros (por exemplo, montanhas estreladas, fachada de vidro, grade synthwave e lago espelhado); isso é uma escolha do autor, não uma pendência, e SHALL ser mudada só se o autor pedir. As telas de texto (Apps, Configurações, Sobre e modo edição) continuam escurecidas pelo requisito "Escurecimento nas telas de texto" e mantêm 4,5:1. O gerador oferece `--calibrate` para quem quiser a calibração antiga, e dois testes de contraste (`all_wallpapers_dark_top_and_bottom_for_ui` e `the_top_bar_texts_have_4_5_to_1_over_the_undimmed_wallpaper_on_home`) ficam com `#[ignore]` por causa desta decisão.
+Os papéis de parede SHALL NOT levar sombra assada no topo nem na base (decisão do autor de 2026-10-21). O texto branco sobre o papel sem escurecimento SHALL ficar legível sobre qualquer papel, inclusive os mais claros e "Minha imagem", pela sombra de texto que acompanha cada letra (ver `design-system`), não pela imagem (decisão do autor de 2026-12-13). As telas de texto continuam escurecidas e mantêm 4,5:1.
+
+#### Scenario: Verificação sobre a captura
+- **WHEN** os testes de contraste rodam
+- **THEN** `all_wallpapers_dark_top_and_bottom_for_ui` continua com `#[ignore]`, porque a imagem segue sem escurecimento, e a legibilidade da barra superior é medida sobre a captura com a sombra
 
 #### Scenario: Barra superior legível
 - **WHEN** a parte mais clara de um papel de parede está sob a barra superior da tela Início
-- **THEN** o contraste do texto da barra pode ser menor que 4,5:1, por decisão do autor, e as telas de texto continuam com pelo menos 4,5:1
+- **THEN** o texto e os ícones da barra levam a sombra de texto, e logo em volta de cada letra o fundo escurecido pela sombra dá pelo menos 2,6:1 de contraste com o texto branco nos papéis do catálogo e 1,5:1 sobre uma imagem quase branca (a aba inativa, em `--text-muted`, pode ficar abaixo, por decisão do autor, para a sombra não pesar), enquanto as telas de texto continuam com pelo menos 4,5:1
+
+#### Scenario: Papel sem sombra assada
+- **WHEN** um papel de parede do catálogo é desenhado na tela Início
+- **THEN** a imagem não leva faixa escura no topo nem na base; só as letras têm sombra
 
 ### Requirement: Escurecimento nas telas de texto
 Nas telas com muito texto (Apps, Configurações, Sobre e modo edição), o papel de parede SHALL ser escurecido (cerca de 78% em direção à cor de fundo do tema), sem uma camada translúcida de tela cheia por cima (o próprio desenho do papel de parede já sai escurecido, para não custar quadros na TV), de modo que todo texto sobre ele tenha contraste de pelo menos 4.5:1 em qualquer ponto da aurora. Na tela Início o papel de parede SHALL aparecer sem esse escurecimento.
@@ -93,7 +101,7 @@ O lume SHALL oferecer um catálogo de papéis de parede de alta definição embu
 
 #### Scenario: Contraste do topo com os detalhes da imagem
 - **WHEN** o papel de parede é mostrado sem escurecimento atrás da barra superior (a tela Início)
-- **THEN** a imagem não leva sombra no topo nem na base, por decisão do autor, e o texto da barra superior pode ficar abaixo de 4,5:1 de contraste sobre os papéis mais claros
+- **THEN** a imagem não leva sombra no topo nem na base, por decisão do autor, e o texto da barra superior fica legível pela sombra de texto que acompanha as letras
 
 #### Scenario: Listagem de papéis de parede no editor
 - **WHEN** o usuário abre o seletor de papéis de parede no modo edição

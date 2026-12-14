@@ -62,7 +62,9 @@ uv run scripts/measure-ink.py h.png columns --y 28 60   # vãos e alturas na tin
 scripts/container-build.sh release       # APK em dist/ (runtime: wslc, docker, podman, nesta ordem; LUME_CONTAINER força outro)
 uv run scripts/verify-apk.py dist/lume-<versão>-release-debugsigned.apk   # limite 40 MB
 scripts/emulator.sh start                # Inicia o emulador Android TV 9 (API 28, 1080p, KVM)
-scripts/emulator.sh install debug        # Instala APK debug (com x86) e abre o Lume
+scripts/emulator.sh install debug        # Instala APK debug (com x86) por cima, mantendo as configurações, e abre o Lume
+scripts/emulator.sh install debug --clean  # Desinstala antes: perde as configurações e começa do primeiro uso
+scripts/tv-install.sh <ip>:5555 dist/<apk> [--clean]   # O mesmo numa TV (mantém config.v1 sem --clean)
 ```
 
 ## Emulador Android TV (testes locais)
@@ -70,7 +72,7 @@ scripts/emulator.sh install debug        # Instala APK debug (com x86) e abre o 
 Emulador local Android TV 9 (API 28, x86) acelerado por KVM, com AVD `tv_api28` (1080p).
 
 - Iniciar e aguardar boot: `scripts/emulator.sh start` (ou `scripts/emulator.sh start --no-window` para modo headless).
-- Instalar e testar: `scripts/emulator.sh install debug` (o build debug embute `x86`, `x86_64`, `armeabi-v7a` e `arm64-v8a`).
+- Instalar e testar: `scripts/emulator.sh install debug [--clean]` (o build debug embute `x86`, `x86_64`, `armeabi-v7a` e `arm64-v8a`); sem `--clean` instala por cima e mantém as configurações.
 - Controle remoto por comando: `scripts/emulator.sh key up|down|left|right|ok|back|home|menu`.
 - Alternar resolução: `scripts/emulator.sh resolution 720p` (para simular a AIWA) ou `scripts/emulator.sh resolution reset`.
 - Captura de tela: `scripts/emulator.sh screenshot x.png`.
@@ -81,8 +83,11 @@ Emulador local Android TV 9 (API 28, x86) acelerado por KVM, com AVD `tv_api28` 
 TCL 55C715 (2 GB de RAM, 4 núcleos); o autor autorizou testar nela. A TCL roda o firmware global (Android 11); o firmware original do Brasil é Android 9.
 Segunda TV de teste: AIWA SMART TV (KTC, 1280x720, ~913 MB de RAM, `low_ram`). Os IPs mudam e não ficam no repositório: pergunte ao autor (`adb -s <ip>:5555`). Comparação em `docs/device-notes.md`.
 
-- Instalar: `adb uninstall app.lume.tv` antes (a chave de debug muda a cada build no container), depois `adb install dist/<apk>` e
-  `adb shell cmd package set-home-activity app.lume.tv/.LumeActivity`.
+- Instalar: `scripts/tv-install.sh <ip>:5555 dist/<apk>` instala por cima e mantém as configurações (`files/config.v1`), e
+  define o Lume como tela inicial; com `--clean` desinstala antes e começa do primeiro uso. A chave de debug é estável
+  (`cache/debug.keystore`, gerada uma vez pelo `scripts/container-build.sh`, fora do git e da imagem): não a apague, senão a
+  próxima instalação em cada TV precisa de `--clean`. O script confere o `Success` e, se a assinatura ou a versão não
+  baterem, para e pede `--clean` (não desinstala sozinho).
 - Capturas: `adb exec-out screencap -p > x.png`. Memória: `dumpsys meminfo app.lume.tv`.
 - Quadros perdidos: `dumpsys SurfaceFlinger --latency "<camada>"` (o nome da camada, `app.lume.tv/app.lume.tv.LumeActivity#N`, muda
   depois de reinstalar: procure com `--list`); conte intervalos de 33 ms ou mais.
@@ -90,7 +95,12 @@ Segunda TV de teste: AIWA SMART TV (KTC, 1280x720, ~913 MB de RAM, `low_ram`). O
 
 ## Decisões fixas do autor
 
-- **Contraste da barra superior**: os papéis de parede não levam sombra no topo nem na base (o autor achou feia). O texto da barra pode ficar abaixo de 4,5:1 sobre os papéis mais claros e isso é decisão do autor, não pendência: dois testes de contraste estão com `#[ignore]` por isso. Só mude se o autor pedir.
+- **Contraste da barra superior**: os papéis de parede continuam sem sombra no topo e na base (o autor achou feia); o contraste
+  vem da sombra de texto (`--text-shadow`, colada às letras, sem halo largo: o degradê largo pareceu mancha na TV), desfocada
+  por texto inteiro e **adaptativa**: só aparece onde o papel atrás do texto é claro (`wallpaper/backdrop.rs`), sem ser percebida
+  nos escuros. Metas medidas sobre a captura (`tools/lume-desktop/tests/legibility.rs`): 2,6:1 nos papéis do catálogo e 1,5:1
+  num fundo quase branco, abaixo de 4,5:1 por decisão do autor (sombra suave). Texto novo sobre o papel usa o caminho comum da
+  spec `design-system` ("Sombra de texto em telas novas"). Só mude a intensidade se o autor pedir.
 - **Construção 100% Rust.** Java só quando a funcionalidade não tem como ser feita sem consumir ou usar um recurso
   do Java (API do Android sem equivalente no NDK). Antes de escrever ou mudar qualquer Java, pergunte ao autor no chat,
   explicando por que o Rust não resolve; sem o sim dele, não entra Java.
@@ -113,8 +123,8 @@ Segunda TV de teste: AIWA SMART TV (KTC, 1280x720, ~913 MB de RAM, `low_ram`). O
 - O Android da TCL encerra o processo do Lume em segundo plano quando um app pesado abre; o retorno é então uma abertura a frio.
 - Botão Menu: a TCL envia `KEYCODE_MENU` (82), a AIWA `KEYCODE_BOOKMARK` (174); os dois abrem o menu de contexto. Para achar o código
   de um botão novo, o Lume registra os que ignora: `adb logcat | grep "not used"` (na AIWA, `getevent` não vê o controle IR).
-- Na AIWA, `screencap -p` escreve texto antes do PNG (corte até `\x89PNG`). Confira o `Success` do `adb install` em cada TV: um
-  `tail -1` esconde a falha de assinatura quando a desinstalação foi esquecida.
+- Na AIWA, `screencap -p` escreve texto antes do PNG (corte até `\x89PNG`). Instale pelo `scripts/tv-install.sh`, que confere o
+  `Success` do `adb install` (um `tail -1` esconde a falha de assinatura).
 
 ## Orçamentos (spec `resource-efficiency`)
 

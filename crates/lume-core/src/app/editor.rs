@@ -23,7 +23,7 @@ pub const WALLPAPER_BASE: FocusId = 4100;
 pub const PHONE_CARD: FocusId = WALLPAPER_BASE + WallpaperId::ALL.len() as FocusId;
 /// The mini-cards: the phone's first, then the catalog.
 const CARD_COUNT: usize = WallpaperId::ALL.len() + 1;
-/// Focus IDs for the 10 curated accent color swatches (`AccentColor::ALL`).
+/// Focus IDs for the 11 curated accent color swatches (`AccentColor::ALL`).
 pub const ACCENT_BASE: FocusId = 4200;
 /// Focus IDs for the 2-level conditional navigation selector in the Appearance panel.
 pub const NAV_TABS_ON: FocusId = 4300;
@@ -904,7 +904,7 @@ impl LumeApp {
             .rows
             .push(Row::new(items).with_entry_up(active_wp_id));
 
-        // Accent color swatch row (10 circular swatches right-aligned to x = 1160).
+        // Accent color swatch row (11 circular swatches right-aligned to x = 1160).
         let swatch_total_w = AccentColor::ALL.len() as f32 * SWATCH_SIZE
             + (AccentColor::ALL.len() as f32 - 1.0) * SWATCH_GAP;
         let swatch_start_x = accent_rect.right() - ROW_PADDING_X - swatch_total_w;

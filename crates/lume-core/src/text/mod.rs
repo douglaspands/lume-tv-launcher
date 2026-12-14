@@ -15,6 +15,7 @@
 
 mod atlas;
 mod fallback;
+mod shadow;
 mod system_fonts;
 
 pub use atlas::{Atlas, Slot, Update, MAX_HEIGHT, MAX_WIDTH};
@@ -77,12 +78,67 @@ enum FontId {
     Fallback(u16),
 }
 
+/// What a glyph's bitmap in the atlas holds: the glyph itself or one of the two layers of the text
+/// shadow, a real blur of the glyph (see `shadow.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GlyphVariant {
+    #[default]
+    Plain,
+    /// The text shadow (`--text-shadow`), close to the letters, stored smaller (see `factor_for`).
+    Shadow,
+}
+
+impl GlyphVariant {
+    /// The shadow token the variant blurs with (`None` for the glyph itself).
+    pub fn shadow(self) -> Option<crate::theme::Shadow> {
+        match self {
+            GlyphVariant::Plain => None,
+            GlyphVariant::Shadow => Some(crate::theme::vars::TEXT_SHADOW),
+        }
+    }
+
+    /// Device px per atlas texel for a shadow layer blurred by `sigma` device px: a blur has no
+    /// detail finer than itself, so the layer is kept as small as leaves at least about one texel
+    /// of sigma, and stretched back with linear filtering. At most 8x: stretched 16x, the halo
+    /// showed lumps and a visible edge over a white wallpaper on the TV.
+    fn factor_for(sigma: f32) -> u32 {
+        let mut factor = 1;
+        while factor < 8 && sigma / (factor * 2) as f32 >= 1.1 {
+            factor *= 2;
+        }
+        factor
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct GlyphKey {
     font: FontId,
     glyph: u16,
     /// Device size in quarter pixels.
     size4: u32,
+    variant: GlyphVariant,
+}
+
+/// A text's shadow layer: the whole line blurred at once, as CSS does, so the shadows of letters
+/// close together do not add up into darker blotches.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct RunKey {
+    text: String,
+    /// `TextStyle::size` and `letter_spacing` as bits (logical px; the scale is the engine's).
+    size: u32,
+    weight: u16,
+    spacing: u32,
+    variant: GlyphVariant,
+}
+
+/// A bitmap ready for the atlas, and where it sits (see [`GlyphEntry`]).
+struct Raster {
+    width: u32,
+    height: u32,
+    bitmap: Vec<u8>,
+    left: i32,
+    bottom: i32,
+    factor: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +149,8 @@ struct GlyphEntry {
     left: i32,
     /// Offset of the bitmap's bottom edge above the baseline, in device px.
     bottom: i32,
+    /// Device px per atlas texel (the halo is stored smaller and stretched with linear filtering).
+    factor: u32,
 }
 
 /// A glyph found for a character, before rasterization.
@@ -111,6 +169,9 @@ pub struct TextEngine {
     atlas: Atlas,
     cache: HashMap<GlyphKey, GlyphEntry>,
     used: HashSet<GlyphKey>,
+    /// The shadow layers of whole texts, and those drawn in this frame.
+    runs: HashMap<RunKey, GlyphEntry>,
+    runs_used: HashSet<RunKey>,
     scale: f32,
     /// Set when the atlas was rebuilt during the current frame.
     invalidated: bool,
@@ -139,6 +200,8 @@ impl TextEngine {
             atlas: Atlas::new(),
             cache: HashMap::new(),
             used: HashSet::new(),
+            runs: HashMap::new(),
+            runs_used: HashSet::new(),
             scale,
             invalidated: false,
         }
@@ -160,6 +223,8 @@ impl TextEngine {
     pub fn clear(&mut self) {
         self.cache.clear();
         self.used.clear();
+        self.runs.clear();
+        self.runs_used.clear();
         self.atlas = Atlas::new();
         self.invalidated = true;
     }
@@ -175,12 +240,18 @@ impl TextEngine {
     }
 
     /// Number of glyphs currently in the cache.
+    #[doc(hidden)]
+    pub fn run_count(&self) -> usize {
+        self.runs.len()
+    }
+
     pub fn cached_glyphs(&self) -> usize {
         self.cache.len()
     }
 
     pub fn begin_frame(&mut self) {
         self.used.clear();
+        self.runs_used.clear();
         self.invalidated = false;
     }
 
@@ -325,28 +396,30 @@ impl TextEngine {
     fn emit_quads(
         &mut self,
         list: &mut DisplayList,
-        quads: Vec<(GlyphKey, f32)>,
+        quads: &[(GlyphKey, f32)],
         x: f32,
         baseline_y: f32,
         color: Color,
+        variant: GlyphVariant,
     ) {
         let scale = self.scale;
         let origin = x * scale;
         let baseline = (baseline_y * scale).round();
-        for (key, pen) in quads {
-            let Some(entry) = self.glyph(key) else {
+        for &(key, pen) in quads {
+            let Some(entry) = self.glyph(GlyphKey { variant, ..key }) else {
                 continue;
             };
             let Some(slot) = entry.slot else { continue };
+            let factor = entry.factor as f32;
             let left = (origin + pen).round() + entry.left as f32;
-            let top = baseline - entry.bottom as f32 - slot.height as f32;
+            let top = baseline - entry.bottom as f32 - slot.height as f32 * factor;
             let (aw, ah) = (self.atlas.width() as f32, self.atlas.height() as f32);
             list.glyph(
                 Rect::new(
                     left / scale,
                     top / scale,
-                    slot.width as f32 / scale,
-                    slot.height as f32 / scale,
+                    slot.width as f32 * factor / scale,
+                    slot.height as f32 * factor / scale,
                 ),
                 Rect::new(
                     slot.x as f32 / aw,
@@ -370,7 +443,89 @@ impl TextEngine {
         color: Color,
     ) {
         let (quads, _) = self.pen_positions_and_width(text, style);
-        self.emit_quads(list, quads, x, baseline_y, color);
+        self.emit_quads(list, &quads, x, baseline_y, color, GlyphVariant::Plain);
+    }
+
+    /// Like [`draw`](Self::draw), over the text shadow: the halo, then the contact layer, each at
+    /// its token's offset and in its token's color faded by `shadow` (0..1; pass the text's own
+    /// opacity so they fade together), then the text in `color`.
+    /// Three quads per letter, the layers of the whole text before the text itself.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_shadowed(
+        &mut self,
+        list: &mut DisplayList,
+        text: &str,
+        x: f32,
+        baseline_y: f32,
+        style: &TextStyle,
+        color: Color,
+        shadow: f32,
+    ) {
+        let (quads, _) = self.pen_positions_and_width(text, style);
+        let opacity = shadow;
+        for variant in [GlyphVariant::Shadow] {
+            let Some(shadow) = variant.shadow() else {
+                continue;
+            };
+            if shadow.color.a == 0 || opacity <= 0.0 || text.trim().is_empty() {
+                continue;
+            }
+            let key = RunKey {
+                text: text.to_owned(),
+                size: style.size.to_bits(),
+                weight: style.weight,
+                spacing: style.letter_spacing.to_bits(),
+                variant,
+            };
+            let Some(entry) = self.run(key) else { continue };
+            let Some(slot) = entry.slot else { continue };
+            let scale = self.scale;
+            let factor = entry.factor as f32;
+            let left = ((x + shadow.offset_x) * scale).round() + entry.left as f32;
+            let baseline = ((baseline_y + shadow.offset_y) * scale).round();
+            let top = baseline - entry.bottom as f32 - slot.height as f32 * factor;
+            let (aw, ah) = (self.atlas.width() as f32, self.atlas.height() as f32);
+            list.glyph(
+                Rect::new(
+                    left / scale,
+                    top / scale,
+                    slot.width as f32 * factor / scale,
+                    slot.height as f32 * factor / scale,
+                ),
+                Rect::new(
+                    slot.x as f32 / aw,
+                    slot.y as f32 / ah,
+                    slot.width as f32 / aw,
+                    slot.height as f32 / ah,
+                ),
+                fade(shadow.color, opacity),
+            );
+        }
+        self.emit_quads(list, &quads, x, baseline_y, color, GlyphVariant::Plain);
+    }
+
+    /// Like [`draw_line`](Self::draw_line), over the text shadow (see
+    /// [`draw_shadowed`](Self::draw_shadowed)).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_line_shadowed(
+        &mut self,
+        list: &mut DisplayList,
+        text: &str,
+        rect: Rect,
+        align: Align,
+        style: &TextStyle,
+        color: Color,
+        shadow: f32,
+    ) {
+        let text = self.ellipsize(text, style, rect.w);
+        let width = self.measure(&text, style);
+        let x = match align {
+            Align::Start => rect.x,
+            Align::Center => rect.x + (rect.w - width) / 2.0,
+            Align::End => rect.right() - width,
+        };
+        let baseline = rect.center().1 + self.metrics(style).cap_height / 2.0;
+        self.draw_shadowed(list, &text, x, baseline, style, color, shadow);
     }
 
     /// Draws one line inside `rect`, ellipsized to its width, aligned horizontally
@@ -393,7 +548,7 @@ impl TextEngine {
         };
         let metrics = self.metrics(style);
         let baseline = rect.center().1 + metrics.cap_height / 2.0;
-        self.emit_quads(list, quads, x, baseline, color);
+        self.emit_quads(list, &quads, x, baseline, color, GlyphVariant::Plain);
     }
 
     /// Draws an icon from the icon font with its bitmap centered in `rect`. `size` is the font
@@ -406,28 +561,84 @@ impl TextEngine {
         size: f32,
         color: Color,
     ) {
+        self.draw_icon_variant(list, icon, rect, size, color, GlyphVariant::Plain);
+    }
+
+    /// Like [`draw_icon`](Self::draw_icon), over the text shadow (see
+    /// [`draw_shadowed`](Self::draw_shadowed)).
+    pub fn draw_icon_shadowed(
+        &mut self,
+        list: &mut DisplayList,
+        icon: char,
+        rect: Rect,
+        size: f32,
+        color: Color,
+        shadow: f32,
+    ) {
+        let opacity = shadow;
+        for variant in [GlyphVariant::Shadow] {
+            let Some(shadow) = variant.shadow() else {
+                continue;
+            };
+            if shadow.color.a == 0 || opacity <= 0.0 {
+                continue;
+            }
+            let rect = rect.translate(shadow.offset_x, shadow.offset_y);
+            self.draw_icon_variant(list, icon, rect, size, fade(shadow.color, opacity), variant);
+        }
+        self.draw_icon_variant(list, icon, rect, size, color, GlyphVariant::Plain);
+    }
+
+    fn draw_icon_variant(
+        &mut self,
+        list: &mut DisplayList,
+        icon: char,
+        rect: Rect,
+        size: f32,
+        color: Color,
+        variant: GlyphVariant,
+    ) {
         let scale = self.scale;
         let glyph = self.icons.lookup_glyph_index(icon);
         if glyph == 0 {
             return;
         }
+        let size4 = (size * scale * 4.0).round() as u32;
         let key = GlyphKey {
             font: FontId::Icons,
             glyph,
-            size4: (size * scale * 4.0).round() as u32,
+            size4,
+            variant,
         };
         let Some(entry) = self.glyph(key) else { return };
         let Some(slot) = entry.slot else { return };
+        // Centered on the plain icon's bitmap, so the shadow sits where the icon does.
+        let plain = if variant == GlyphVariant::Plain {
+            entry
+        } else {
+            let Some(plain) = self.glyph(GlyphKey {
+                variant: GlyphVariant::Plain,
+                ..key
+            }) else {
+                return;
+            };
+            plain
+        };
+        let Some(plain_slot) = plain.slot else { return };
+        let factor = entry.factor as f32;
         let (center_x, center_y) = rect.center();
-        let left = (center_x * scale - slot.width as f32 / 2.0).round();
-        let top = (center_y * scale - slot.height as f32 / 2.0).round();
+        let plain_left = (center_x * scale - plain_slot.width as f32 / 2.0).round();
+        let plain_top = (center_y * scale - plain_slot.height as f32 / 2.0).round();
+        let left = plain_left + (entry.left - plain.left) as f32;
+        let top = plain_top + plain_slot.height as f32 + (plain.bottom - entry.bottom) as f32
+            - slot.height as f32 * factor;
         let (aw, ah) = (self.atlas.width() as f32, self.atlas.height() as f32);
         list.glyph(
             Rect::new(
                 left / scale,
                 top / scale,
-                slot.width as f32 / scale,
-                slot.height as f32 / scale,
+                slot.width as f32 * factor / scale,
+                slot.height as f32 * factor / scale,
             ),
             Rect::new(
                 slot.x as f32 / aw,
@@ -530,6 +741,7 @@ impl TextEngine {
                     font: resolved.font,
                     glyph: resolved.glyph,
                     size4,
+                    variant: GlyphVariant::Plain,
                 },
                 pen,
                 advance,
@@ -559,6 +771,30 @@ impl TextEngine {
     }
 
     fn rasterize(&mut self, key: GlyphKey) -> Option<GlyphEntry> {
+        let raster = self.raster_glyph(key);
+        self.place(raster)
+    }
+
+    /// Puts a bitmap in the atlas (`None` when it is full).
+    fn place(&mut self, raster: Raster) -> Option<GlyphEntry> {
+        let slot = if raster.width == 0 || raster.height == 0 {
+            None
+        } else {
+            Some(
+                self.atlas
+                    .insert(raster.width, raster.height, &raster.bitmap)?,
+            )
+        };
+        Some(GlyphEntry {
+            slot,
+            left: raster.left,
+            bottom: raster.bottom,
+            factor: raster.factor,
+        })
+    }
+
+    /// The bitmap of a glyph or of its shadow, not yet in the atlas.
+    fn raster_glyph(&mut self, key: GlyphKey) -> Raster {
         let px = key.size4 as f32 / 4.0;
         let (metrics, mut bitmap) = self.font(key.font).rasterize_indexed(key.glyph, px);
         let (mut width, mut height) = (metrics.width as u32, metrics.height as u32);
@@ -568,24 +804,182 @@ impl TextEngine {
             bitmap = soften(&bitmap, width, height, crate::theme::vars::EDGE_SOFTNESS);
             (width, height, left, bottom) = (width + 2, height + 2, left - 1, bottom - 1);
         }
-        let slot = if width == 0 || height == 0 {
-            None
-        } else {
-            Some(self.atlas.insert(width, height, &bitmap)?)
-        };
-        Some(GlyphEntry { slot, left, bottom })
+        let mut factor = 1;
+        if let Some(token) = key.variant.shadow() {
+            if width > 0 && height > 0 {
+                // CSS blur radius is twice the Gaussian's standard deviation.
+                let sigma = token.blur / 2.0 * self.scale;
+                factor = GlyphVariant::factor_for(sigma);
+                let spread = (token.spread * self.scale).round().max(0.0) as u32;
+                let blurred = shadow::blur(&bitmap, width, height, sigma, spread, factor);
+                left -= blurred.grow_left;
+                bottom -= blurred.grow_bottom;
+                (width, height, bitmap) = (blurred.width, blurred.height, blurred.bitmap);
+            }
+        }
+        Raster {
+            width,
+            height,
+            bitmap,
+            left,
+            bottom,
+            factor,
+        }
+    }
+
+    /// The share of the atlas' maximum area (`MAX_WIDTH` x `MAX_HEIGHT`) the shadow layers of the
+    /// glyphs drawn in the last frame take (the cache keeps older ones until the atlas is full,
+    /// and a rebuild keeps only these).
+    pub fn shadow_fraction(&self) -> f32 {
+        self.variant_fraction(GlyphVariant::Shadow)
+    }
+
+    /// The share of the atlas' maximum area the glyphs of `variant` drawn in the last frame take
+    /// (with the atlas' padding).
+    pub fn variant_fraction(&self, variant: GlyphVariant) -> f32 {
+        let glyphs = self
+            .used
+            .iter()
+            .filter(|key| key.variant == variant)
+            .filter_map(|key| self.cache.get(key)?.slot);
+        let runs = self
+            .runs_used
+            .iter()
+            .filter(|key| key.variant == variant)
+            .filter_map(|key| self.runs.get(key)?.slot);
+        let area: u64 = glyphs
+            .chain(runs)
+            .map(|slot| u64::from(slot.width + 1) * u64::from(slot.height + 1))
+            .sum();
+        area as f32 / (MAX_WIDTH as f32 * MAX_HEIGHT as f32)
     }
 
     fn rebuild(&mut self) {
         self.atlas = Atlas::new();
         self.cache.clear();
+        self.runs.clear();
         self.invalidated = true;
+        // Everything this frame drew, placed from the tallest down: shelf packing fills the atlas
+        // far better that way than in the (random) order of the sets, so the new atlas does not
+        // start almost full and need a rebuild again a few frames later.
+        let mut rasters: Vec<(Result<GlyphKey, RunKey>, Raster)> = Vec::new();
         let keys: Vec<GlyphKey> = self.used.iter().copied().collect();
         for key in keys {
-            if let Some(entry) = self.rasterize(key) {
-                self.cache.insert(key, entry);
+            let raster = self.raster_glyph(key);
+            rasters.push((Ok(key), raster));
+        }
+        let runs: Vec<RunKey> = self.runs_used.iter().cloned().collect();
+        for key in runs {
+            if let Some(raster) = self.raster_run(&key) {
+                rasters.push((Err(key), raster));
             }
         }
+        rasters.sort_by_key(|r| std::cmp::Reverse((r.1.height, r.1.width)));
+        for (key, raster) in rasters {
+            let Some(entry) = self.place(raster) else {
+                continue;
+            };
+            match key {
+                Ok(key) => {
+                    self.cache.insert(key, entry);
+                }
+                Err(key) => {
+                    self.runs.insert(key, entry);
+                }
+            }
+        }
+    }
+
+    /// Looks up or makes a text's shadow layer, rebuilding the atlas when it is full.
+    fn run(&mut self, key: RunKey) -> Option<GlyphEntry> {
+        self.runs_used.insert(key.clone());
+        if let Some(entry) = self.runs.get(&key) {
+            return Some(*entry);
+        }
+        if let Some(entry) = self.rasterize_run(&key) {
+            self.runs.insert(key, entry);
+            return Some(entry);
+        }
+        self.rebuild();
+        let entry = self.rasterize_run(&key)?;
+        self.runs.insert(key, entry);
+        Some(entry)
+    }
+
+    /// The shadow layer of a whole text: its glyphs composed into one coverage bitmap (the
+    /// highest coverage where they meet, so nothing adds up), then blurred once.
+    fn rasterize_run(&mut self, key: &RunKey) -> Option<GlyphEntry> {
+        let raster = self.raster_run(key)?;
+        self.place(raster)
+    }
+
+    /// The bitmap of a text's shadow layer, not yet in the atlas.
+    fn raster_run(&mut self, key: &RunKey) -> Option<Raster> {
+        let token = key.variant.shadow()?;
+        let style = TextStyle {
+            size: f32::from_bits(key.size),
+            weight: key.weight,
+            letter_spacing: f32::from_bits(key.spacing),
+        };
+        let mut pens = Vec::new();
+        self.pen_positions(&key.text, &style, |glyph, pen, _| pens.push((glyph, pen)));
+        // (x, top relative to the baseline, width, height, bitmap), device px, y down.
+        let mut parts = Vec::with_capacity(pens.len());
+        for (glyph, pen) in pens {
+            let px = glyph.size4 as f32 / 4.0;
+            let (metrics, bitmap) = self.font(glyph.font).rasterize_indexed(glyph.glyph, px);
+            if metrics.width == 0 || metrics.height == 0 {
+                continue;
+            }
+            let x = pen.round() as i32 + metrics.xmin;
+            let top = -(metrics.ymin + metrics.height as i32);
+            parts.push((x, top, metrics.width as i32, metrics.height as i32, bitmap));
+        }
+        if parts.is_empty() {
+            return Some(Raster {
+                width: 0,
+                height: 0,
+                bitmap: Vec::new(),
+                left: 0,
+                bottom: 0,
+                factor: 1,
+            });
+        }
+        let min_x = parts.iter().map(|p| p.0).min()?;
+        let min_y = parts.iter().map(|p| p.1).min()?;
+        let max_x = parts.iter().map(|p| p.0 + p.2).max()?;
+        let max_y = parts.iter().map(|p| p.1 + p.3).max()?;
+        let (w, h) = ((max_x - min_x) as usize, (max_y - min_y) as usize);
+        let mut canvas = vec![0u8; w * h];
+        for (x, top, gw, gh, bitmap) in &parts {
+            let (ox, oy) = ((x - min_x) as usize, (top - min_y) as usize);
+            for row in 0..*gh as usize {
+                for col in 0..*gw as usize {
+                    let cell = &mut canvas[(oy + row) * w + ox + col];
+                    *cell = (*cell).max(bitmap[row * *gw as usize + col]);
+                }
+            }
+        }
+        let sigma = token.blur / 2.0 * self.scale;
+        let factor = GlyphVariant::factor_for(sigma);
+        let spread = (token.spread * self.scale).round().max(0.0) as u32;
+        let blurred = shadow::blur(&canvas, w as u32, h as u32, sigma, spread, factor);
+        Some(Raster {
+            width: blurred.width,
+            height: blurred.height,
+            bitmap: blurred.bitmap,
+            left: min_x - blurred.grow_left,
+            bottom: -max_y - blurred.grow_bottom,
+            factor,
+        })
+    }
+}
+
+/// `color` with its alpha scaled by `opacity` (0..1).
+fn fade(color: Color, opacity: f32) -> Color {
+    Color {
+        a: (f32::from(color.a) * opacity.clamp(0.0, 1.0)).round() as u8,
+        ..color
     }
 }
 
@@ -646,6 +1040,108 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn glyph_cmds(list: &DisplayList) -> Vec<(Rect, Rect, Color)> {
+        list.cmds()
+            .iter()
+            .filter_map(|c| match c {
+                Cmd::Glyph(g) => Some((g.dest, g.uv, g.color)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shadowed_text_draws_one_shadow_for_the_whole_text() {
+        let mut engine = TextEngine::new(1.5);
+        let mut list = DisplayList::new();
+        engine.begin_frame();
+        let white = Color::rgb(0xF1, 0xF4, 0xF9);
+        let half_white = Color { a: 128, ..white };
+        engine.draw_shadowed(&mut list, "Lume", 10.0, 100.0, &BODY, half_white, 0.5);
+        let cmds = glyph_cmds(&list);
+        assert_eq!(cmds.len(), 1 + 4, "one shadow, then the 4 letters");
+        let token = crate::theme::vars::TEXT_SHADOW;
+        let half = |c: Color| Color {
+            a: (f32::from(c.a) * 0.5).round() as u8,
+            ..c
+        };
+        assert_eq!(cmds[0].2, half(token.color));
+        assert!(cmds[1..].iter().all(|c| c.2 == half_white));
+        // The ink of the whole word.
+        let ink = cmds[1..].iter().fold(cmds[1].0, |a, c| {
+            let r = c.0;
+            let (x0, y0) = (a.x.min(r.x), a.y.min(r.y));
+            Rect::new(
+                x0,
+                y0,
+                a.right().max(r.right()) - x0,
+                a.bottom().max(r.bottom()) - y0,
+            )
+        });
+        let atlas = (
+            engine.atlas().width() as f32,
+            engine.atlas().height() as f32,
+        );
+        {
+            let (dest, uv, _) = cmds[0];
+            // Stored smaller, by the factor its blur allows, and stretched back.
+            let factor = GlyphVariant::factor_for(token.blur / 2.0 * 1.5) as f32;
+            assert!(factor > 1.0);
+            assert!((dest.w * 1.5 - uv.w * atlas.0 * factor).abs() < 1e-2);
+            // Around the whole word, with a margin of 4 sigma, lower by about the token's offset
+            // (up to a texel of rounding on the right and at the bottom).
+            assert!(dest.x < ink.x && dest.right() > ink.right());
+            assert!(dest.y < ink.y && dest.bottom() > ink.bottom());
+            let margin = ink.x - dest.x;
+            assert!(
+                margin * 1.5 >= 4.0 * token.blur / 2.0 * 1.5 - 1.0,
+                "margin {margin}"
+            );
+            let shift = dest.center().1 - ink.center().1;
+            assert!(
+                (shift - token.offset_y).abs() <= 1.0 + factor / 1.5,
+                "shift {shift}"
+            );
+        }
+        // Drawn again, the same layers come from the cache.
+        let cached = engine.cached_glyphs();
+        engine.draw_shadowed(&mut list, "Lume", 10.0, 140.0, &BODY, half_white, 0.5);
+        assert_eq!(engine.cached_glyphs(), cached);
+        assert!(!engine.end_frame());
+    }
+
+    #[test]
+    fn shadowed_icons_center_their_layers_on_the_icon() {
+        let mut engine = TextEngine::new(1.5);
+        let mut list = DisplayList::new();
+        engine.begin_frame();
+        let rect = Rect::new(100.0, 20.0, 40.0, 40.0);
+        engine.draw_icon_shadowed(
+            &mut list,
+            crate::icons::SETTINGS,
+            rect,
+            24.0,
+            Color::WHITE,
+            1.0,
+        );
+        let cmds = glyph_cmds(&list);
+        assert_eq!(cmds.len(), 2);
+        let icon = cmds[1].0;
+        {
+            let token = crate::theme::vars::TEXT_SHADOW;
+            let layer = cmds[0].0;
+            let dx = layer.center().0 - icon.center().0;
+            let dy = layer.center().1 - icon.center().1;
+            // Up to a texel of rounding on the right and at the bottom (see the test above).
+            let factor = GlyphVariant::factor_for(token.blur / 2.0 * 1.5) as f32;
+            let slack = 1.0 + factor / 1.5;
+            assert!(
+                dx.abs() <= slack && (dy - token.offset_y).abs() <= slack,
+                "{dx} {dy}"
+            );
+        }
     }
 
     #[test]
@@ -956,6 +1452,7 @@ mod tests {
                 font: FontId::Icons,
                 glyph: engine.icons.lookup_glyph_index(crate::icons::SETTINGS),
                 size4: (22.0 * 1.5 * 4.0) as u32,
+                variant: GlyphVariant::Plain,
             })
             .and_then(|e| e.slot)
             .unwrap();

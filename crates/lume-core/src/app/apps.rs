@@ -147,6 +147,7 @@ impl LumeApp {
 
         self.fade_tab_content(p);
         let progress = |id: u32| self.focus_progress(id);
+        let backdrop = |rect: Rect| self.shadow_strength(rect);
         TopBar {
             tabs: &tabs,
             active: Tab::Apps,
@@ -156,6 +157,9 @@ impl LumeApp {
             clock: &self.clock,
             inputs: self.inputs_available,
             focus: &progress,
+            backdrop: &backdrop,
+            // The Apps screen dims the wallpaper: its texts sit on it without shadow.
+            shadow: 0.0,
         }
         .draw(p);
     }

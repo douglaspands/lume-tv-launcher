@@ -115,6 +115,7 @@
     <string name="accent_violet">Violeta</string>
     <string name="accent_red">Vermelho</string>
     <string name="accent_white">Branco</string>
+    <string name="accent_gray">Cinza</string>
     <string name="accent_black">Preto</string>
     <string name="editor_accent_color">Cor de destaque</string>
     <string name="editor_topbar_tabs">Abas na barra superior</string>

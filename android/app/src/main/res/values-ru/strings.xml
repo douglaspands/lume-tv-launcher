@@ -115,6 +115,7 @@
     <string name="accent_violet">Фиолетовый</string>
     <string name="accent_red">Красный</string>
     <string name="accent_white">Белый</string>
+    <string name="accent_gray">Серый</string>
     <string name="accent_black">Чёрный</string>
     <string name="editor_accent_color">Цвет акцента</string>
     <string name="editor_topbar_tabs">Вкладки на верхней панели</string>

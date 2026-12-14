@@ -106,6 +106,27 @@ elif [[ "$variant" == "release" ]]; then
   echo "note: LUME_KEYSTORE is not set, so the release is signed with the debug key (do not publish it)"
 fi
 
+# Debug signing: a debug keystore made once in cache/ (ignored by git and by the image) signs every
+# debug build, and the release builds without LUME_KEYSTORE, so two builds in a row install over
+# each other (adb install -r keeps files/config.v1). Without it, each container made a new key.
+debug_keystore="$repo/cache/debug.keystore"
+if [[ ! -f "$debug_keystore" ]]; then
+  if command -v keytool >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$debug_keystore")"
+    keytool -genkeypair -noprompt -keystore "$debug_keystore" -storetype PKCS12 \
+      -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+      -validity 10950 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+    echo "made the debug keystore $debug_keystore (keep it: a new one means reinstalling with --clean)"
+  else
+    echo "note: keytool not found: the debug key changes with every build (install with --clean)"
+  fi
+fi
+if [[ -f "$debug_keystore" ]]; then
+  secrets+=(
+    --secret "id=lume_debug_keystore,src=$(path_for_runtime "$(realpath "$debug_keystore")")"
+  )
+fi
+
 if [[ -n "${LUME_KEYS_FILE:-}" ]]; then
   [[ -f "$LUME_KEYS_FILE" ]] || { echo "error: $LUME_KEYS_FILE does not exist" >&2; exit 1; }
   secrets+=(

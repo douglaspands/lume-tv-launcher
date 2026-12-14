@@ -20,10 +20,6 @@ pub const TEXT_SCREEN_DIM: Color = Color {
     a: 200,
 };
 
-/// The passes of [`Painter::text_shadowed`]: how far from the glyph, as a share of the blur, and
-/// how much of the shadow's alpha each pass takes.
-const SHADOW_RINGS: [(f32, f32); 3] = [(0.0, 0.35), (1.0 / 3.0, 0.12), (2.0 / 3.0, 0.05)];
-
 /// What a screen draws with for one frame.
 pub struct Painter<'a> {
     pub list: &'a mut DisplayList,
@@ -228,10 +224,11 @@ impl Painter<'_> {
             .draw_line(self.list, text, rect, align, style, color);
     }
 
-    /// Text with its pen at `x` on the baseline `baseline`, over a shadow that follows the glyphs
-    /// (`--text-shadow`): the glyphs are drawn in the shadow color first, offset and spread in two
-    /// rings around the center, so it reads over any picture without darkening it. Faded by
-    /// `opacity`.
+    /// Text with its pen at `x` on the baseline `baseline`, over the text shadow: a real blur of
+    /// the whole text (`--text-shadow`), kept in the
+    /// glyph atlas, so it reads over any picture without darkening it. Text and shadow are faded
+    /// together by `opacity`; `shadow` (0.0 to 1.0) scales the shadow alone, as bright as the
+    /// wallpaper behind is (see `LumeApp::shadow_strength`).
     pub fn text_shadowed(
         &mut self,
         text: &str,
@@ -239,37 +236,43 @@ impl Painter<'_> {
         baseline: f32,
         style: &ComputedStyle,
         opacity: f32,
+        shadow: f32,
     ) {
         let opacity = opacity.clamp(0.0, 1.0) * style.opacity;
+        let shadow = opacity * shadow.clamp(0.0, 1.0);
         let text_style = Painter::text_style(style);
-        let shadow = crate::theme::vars::TEXT_SHADOW;
-        if shadow.color.a > 0 && opacity > 0.0 {
-            // (radius as a share of the blur, share of the shadow's alpha per pass): the center,
-            // then 8 passes at a third and 8 at two thirds of the blur, fainter outwards.
-            for (reach, share) in SHADOW_RINGS {
-                let radius = shadow.blur * reach;
-                let passes = if radius > 0.0 { 8 } else { 1 };
-                let color = fade(shadow.color, opacity * share);
-                for i in 0..passes {
-                    let angle = i as f32 * std::f32::consts::TAU / passes as f32;
-                    self.text.draw(
-                        self.list,
-                        text,
-                        x + shadow.offset_x + radius * angle.cos(),
-                        baseline + shadow.offset_y + radius * angle.sin(),
-                        &text_style,
-                        color,
-                    );
-                }
-            }
-        }
-        self.text.draw(
+        self.text.draw_shadowed(
             self.list,
             text,
             x,
             baseline,
             &text_style,
             fade(style.color, opacity),
+            shadow,
+        );
+    }
+
+    /// Like [`Painter::text`], over the text shadow (see [`text_shadowed`](Self::text_shadowed)).
+    pub fn text_line_shadowed(
+        &mut self,
+        text: &str,
+        rect: Rect,
+        align: Align,
+        style: &ComputedStyle,
+        opacity: f32,
+        shadow: f32,
+    ) {
+        let opacity = opacity.clamp(0.0, 1.0) * style.opacity;
+        let shadow = opacity * shadow.clamp(0.0, 1.0);
+        let text_style = Painter::text_style(style);
+        self.text.draw_line_shadowed(
+            self.list,
+            text,
+            rect,
+            align,
+            &text_style,
+            fade(style.color, opacity),
+            shadow,
         );
     }
 
@@ -281,6 +284,35 @@ impl Painter<'_> {
     /// An icon from the icon font, centered in `rect` at `size`.
     pub fn icon(&mut self, icon: char, rect: Rect, size: f32, color: Color) {
         self.text.draw_icon(self.list, icon, rect, size, color);
+    }
+
+    /// Like [`icon`](Self::icon), over the text shadow (see [`text_shadowed`](Self::text_shadowed)):
+    /// for the font icons drawn over the undimmed wallpaper. The shadow is faded by `shadow` and
+    /// by the color's own alpha, so a faded icon has a faded shadow.
+    pub fn icon_shadowed(&mut self, icon: char, rect: Rect, size: f32, color: Color, shadow: f32) {
+        let shadow = shadow.clamp(0.0, 1.0) * f32::from(color.a) / 255.0;
+        self.text
+            .draw_icon_shadowed(self.list, icon, rect, size, color, shadow);
+    }
+
+    /// Text with its pen at `x` on the baseline `baseline`, in `color`, over the text shadow faded
+    /// by `shadow` (0 draws the plain text, with no shadow layers).
+    pub fn text_at(
+        &mut self,
+        text: &str,
+        x: f32,
+        baseline: f32,
+        style: &TextStyle,
+        color: Color,
+        shadow: f32,
+    ) {
+        let shadow = shadow.clamp(0.0, 1.0) * f32::from(color.a) / 255.0;
+        if shadow > 0.0 {
+            self.text
+                .draw_shadowed(self.list, text, x, baseline, style, color, shadow);
+        } else {
+            self.text.draw(self.list, text, x, baseline, style, color);
+        }
     }
 }
 

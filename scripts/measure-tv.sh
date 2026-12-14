@@ -15,8 +15,8 @@
 #
 # Os quadros contam só intervalos de 33 a 200 ms; o Private Dirty desconta GL/EGL mtrack.
 #
-# O script desinstala o app antes (a chave de assinatura muda a cada build), instala o APK, define o
-# Lume como launcher e grava, na pasta de saída: summary.txt (resultados e vereditos), home.png,
+# O script instala o APK por scripts/tv-install.sh (por cima, mantendo as configurações; CLEAN=1
+# desinstala antes), define o Lume como launcher e grava, na pasta de saída: summary.txt (resultados e vereditos), home.png,
 # grid.png e os timestamps brutos de cada rodada (frames-*.txt).
 #
 # SKIP_NAV=1 pula dock e grade (só memória); BG_APP e BG_WAIT ajustam o app e a espera do segundo plano.
@@ -160,15 +160,17 @@ say "== $SERIAL ($(date '+%Y-%m-%d %H:%M'))"
 say "Modelo: $("${ADB[@]}" shell getprop ro.product.model | tr -d '\r') | Android $("${ADB[@]}" shell getprop ro.build.version.release | tr -d '\r') | $("${ADB[@]}" shell wm size | tr -d '\r')"
 say "APK: $APK"
 
-# 1. Instalação limpa.
-"${ADB[@]}" uninstall "$PKG" >/dev/null 2>&1
-install_out="$("${ADB[@]}" install -r "$APK" 2>&1 | tr -d '\r' | tail -n 1)"
-say "Instalação: $install_out"
-if [ "$install_out" != "Success" ]; then
+# 1. Instalação por scripts/tv-install.sh: por cima, mantendo as configurações (favoritos, cor), ou limpa
+#    com CLEAN=1.
+clean_arg=()
+[ "${CLEAN:-0}" = "1" ] && clean_arg=(--clean)
+if install_out="$("$(dirname "$0")/tv-install.sh" "$SERIAL" "$APK" "${clean_arg[@]}" 2>&1)"; then
+    say "Instalação: $(tail -n 1 <<<"$install_out")"
+else
+    say "$install_out"
     say "Falha na instalação; medição interrompida."
     exit 1
 fi
-"${ADB[@]}" shell cmd package set-home-activity "$PKG/.LumeActivity" >/dev/null 2>&1
 "${ADB[@]}" shell am start -n "$PKG/.LumeActivity" >/dev/null 2>&1
 
 # 2. Primeiro plano logo após a abertura e depois de 30 s parado.

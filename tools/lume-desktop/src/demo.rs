@@ -8,6 +8,7 @@ use lume_core::clock::WallClock;
 use lume_core::home::config::HomeConfig;
 use lume_core::i18n::Translator;
 use lume_core::usage::UsageHistory;
+use lume_core::wallpaper::WallpaperId;
 
 /// 2026-10-19 21:45:00 UTC: the time shown in the design mockups.
 pub const MOCKUP_TIME: u64 = 1_792_446_300;
@@ -58,6 +59,8 @@ pub struct Setup {
     pub frame: Option<lume_core::home::config::FrameSettings>,
     /// The idle time before the picture frame, in milliseconds (desktop only).
     pub frame_after_ms: Option<u64>,
+    /// The wallpaper: a catalog id, or a PNG of 1920x1080 shown as "Minha imagem".
+    pub wallpaper: Option<String>,
 }
 
 impl Default for Setup {
@@ -69,6 +72,7 @@ impl Default for Setup {
             favorites: None,
             frame: None,
             frame_after_ms: None,
+            wallpaper: None,
         }
     }
 }
@@ -183,10 +187,48 @@ pub fn app_with(setup: &Setup) -> LumeApp {
     if let Some(frame) = setup.frame {
         config.frame = frame;
     }
+    if let Some(choice) = &setup.wallpaper {
+        config.wallpaper = wallpaper_of(choice).unwrap_or_else(|e| {
+            eprintln!("error: {e}");
+            std::process::exit(2)
+        });
+    }
     let mut app = LumeApp::new(catalog, usage, config, translator, clock);
     app.inputs_available = true;
     app.set_frame_after_ms(setup.frame_after_ms);
     app
+}
+
+/// The wallpaper `choice` names: a catalog id, or a PNG file of 1920x1080 that becomes "Minha
+/// imagem" (shown as the Confirm screen's picture is, without applying it).
+fn wallpaper_of(choice: &str) -> Result<WallpaperId, String> {
+    if let Some(id) = WallpaperId::from_str(choice).filter(|id| *id != WallpaperId::Custom) {
+        return Ok(id);
+    }
+    let path = std::path::Path::new(choice);
+    if path
+        .extension()
+        .is_none_or(|e| !e.eq_ignore_ascii_case("png"))
+    {
+        let ids: Vec<&str> = WallpaperId::ALL.iter().map(|id| id.as_str()).collect();
+        return Err(format!(
+            "unknown wallpaper '{choice}' (use {} or a .png file)",
+            ids.join(", ")
+        ));
+    }
+    let (width, height, rgb) = crate::png_out::read_rgb(path)?;
+    if (width, height) != (1920, 1080) {
+        return Err(format!(
+            "--wallpaper {choice}: the picture must be 1920x1080"
+        ));
+    }
+    let image = lume_core::wallpaper::Image {
+        width,
+        height,
+        rgb: rgb.into(),
+    };
+    lume_core::wallpaper::custom::set_preview(Some(std::sync::Arc::new(image)));
+    Ok(WallpaperId::Custom)
 }
 
 /// A made-up TV's information sheet, with a few lines left out as a real system sometimes does.

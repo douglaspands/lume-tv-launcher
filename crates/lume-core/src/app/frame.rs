@@ -260,7 +260,15 @@ impl LumeApp {
             return;
         }
         for (text, rect, style) in self.frame_clock_layout(p, position) {
-            p.text_shadowed(&text, rect.x, rect.y, &style, opacity);
+            // The ink, roughly: from the baseline up by the font size.
+            let ink = Rect::new(
+                rect.x,
+                rect.y - style.font_size,
+                rect.w,
+                style.font_size * 1.2,
+            );
+            let shadow = self.shadow_strength(ink);
+            p.text_shadowed(&text, rect.x, rect.y, &style, opacity, shadow);
         }
     }
 

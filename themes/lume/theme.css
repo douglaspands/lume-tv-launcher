@@ -92,9 +92,13 @@
   --elevation-1: 0 4px 24px rgba(0, 0, 0, 0.45);  /* light cards: context menu, modal, dialog */
   --elevation-2: 0 8px 24px rgba(0, 0, 0, 0.4);   /* toast */
   --elevation-3: 0 16px 40px rgba(0, 0, 0, 0.45); /* dock */
-  /* The shadow of the picture frame clock text: it follows the glyphs, so the time reads over any
-     wallpaper while the wallpaper itself keeps no shadow (author's decision). */
-  --text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  /* The text shadow, for every text, font icon and tab underline drawn over the undimmed wallpaper
+     (top bar of the Home screen, the focused favorite's name, the picture frame): a real blur of
+     the whole text, close to the letters and widened by 1 px (spread), with no wide halo, faded in
+     only where the wallpaper behind is bright (see backdrop.rs), so the text reads over any
+     wallpaper while the wallpaper itself keeps no shadow (author's decisions, 2026-10-21 and
+     2026-12-13). */
+  --text-shadow: 0 1px 6px 1px rgba(0, 0, 0, 0.45);
 
   /* Motion (Material Design 3): named easing curves and a scale of durations, 50 to 600 ms in steps
      of 50. Every transition uses one curve and one step; the build warns about any other duration.
@@ -140,6 +144,9 @@
   /* Danger on the light card (the reserved-key warning, the "Restore" button). --danger-fg is only
      for dark surfaces. */
   --menu-danger: #BA1A1A; /* error T40 */
+  /* Support gray #5F6368 with light text #F1F4F9 (5.5:1): the focused fill on this card when the
+     accent is White or Gray, which would vanish on it. A palette pair in theme.rs (SUPPORT_GRAY),
+     not a token. */
 
   /* Material Design 3 color roles, as aliases of the tokens above. The screens keep the lume names;
      a new component picks its color by the M3 role. */

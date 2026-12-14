@@ -46,6 +46,8 @@ pub(super) struct Rig {
     text: TextEngine,
     display: Display,
     pub now: u64,
+    /// Whether the glyph atlas was rebuilt while drawing the last frame.
+    pub rebuilt: bool,
 }
 
 impl Rig {
@@ -54,6 +56,15 @@ impl Rig {
     }
 
     pub fn with_catalog(catalog: Catalog) -> Rig {
+        Rig::build(catalog, Display::new(1280, 720), "pt-BR")
+    }
+
+    /// A rig on a `width` x `height` screen in `locale`.
+    pub fn at(width: u32, height: u32, locale: &str) -> Rig {
+        Rig::build(standard_catalog(), Display::new(width, height), locale)
+    }
+
+    fn build(catalog: Catalog, display: Display, locale: &str) -> Rig {
         let mut usage = UsageHistory::new();
         usage.mark_baseline(catalog.apps().iter().map(|a| a.package.as_str()));
         let config = HomeConfig::first_use(&catalog);
@@ -62,12 +73,12 @@ impl Rig {
             utc_offset_secs: 0,
             is_24h: true,
         };
-        let display = Display::new(1280, 720);
         let mut rig = Rig {
-            app: LumeApp::new(catalog, usage, config, Translator::new(&["pt-BR"]), clock),
+            app: LumeApp::new(catalog, usage, config, Translator::new(&[locale]), clock),
             text: TextEngine::new(display.scale),
             display,
             now: 0,
+            rebuilt: false,
         };
         rig.frame();
         rig
@@ -76,6 +87,7 @@ impl Rig {
     /// Draws one frame and returns the display list.
     pub fn frame(&mut self) -> DisplayList {
         let mut list = DisplayList::new();
+        self.rebuilt = false;
         for _ in 0..4 {
             list.clear();
             self.text.begin_frame();
@@ -93,6 +105,7 @@ impl Rig {
             if !self.text.end_frame() {
                 break;
             }
+            self.rebuilt = true;
         }
         list
     }
@@ -995,7 +1008,7 @@ fn editor_fits_six_cards_per_line_with_no_horizontal_overflow() {
         rows[0].items.len(),
         crate::wallpaper::WallpaperId::ALL.len() + 1
     );
-    // Row 1 is the 10 accent color swatches
+    // Row 1 is the 11 accent color swatches
     assert_eq!(rows[1].items.len(), crate::theme::AccentColor::ALL.len());
     assert_eq!(rows[1].items[0].id, ACCENT_BASE);
     // Row 2 is Level 1 navigation (Com abas | Sem abas)
@@ -1617,46 +1630,147 @@ fn text_on_the_dimmed_screens_has_4_5_to_1_over_the_brightest_part_of_the_wallpa
     }
 }
 
-#[test]
-#[ignore = "the wallpapers no longer carry the top darkening (author's decision, 2026-10-21; see CLAUDE.md): the top bar text does not reach 4.5:1 over the bright ones; see the wallpapers-full-hd change"]
-fn the_top_bar_texts_have_4_5_to_1_over_the_undimmed_wallpaper_on_home() {
-    let mut rig = Rig::new();
-    let theme = *rig.app.active_theme();
-    let accent = rig.app.active_accent();
-    let tabs = topbar::BarLayout::new(
-        &mut Painter {
-            list: &mut DisplayList::new(),
-            text: &mut rig.text,
-            display: rig.display,
-            theme: &theme,
-            accent,
-        },
-        &rig.app.translator.get(crate::i18n::StringId::TabHome),
-        &rig.app.translator.get(crate::i18n::StringId::TabApps),
-        &rig.app.clock,
-        rig.app.config.tabs_align,
-    );
-    let (home, apps) = (tabs.rect(Tab::Home), tabs.rect(Tab::Apps));
-    let tab_area = Rect::new(home.x, home.y, apps.right() - home.x, home.h);
-    for id in crate::wallpaper::WallpaperId::ALL {
-        let w = id.wallpaper();
-        let muted = brightest_behind(w, tab_area, None);
-        let ratio = contrast(crate::theme::vars::TEXT_MUTED, muted);
-        assert!(
-            ratio >= 4.5,
-            "{}: inactive tab: {ratio:.2}:1 over luminance {muted:.4}",
-            id.as_str()
-        );
-        // The white texts: the wordmark, the active tab, the gear and the clock.
-        for (name, area) in [
-            ("logo", Rect::new(64.0, 20.0, 120.0, 44.0)),
-            ("tabs", tab_area),
-            ("gear", Rect::new(1096.0, 20.0, 48.0, 48.0)),
-            ("clock", Rect::new(1150.0, 28.0, 70.0, 30.0)),
-        ] {
-            let ratio = contrast(crate::theme::vars::TEXT, brightest_behind(w, area, None));
-            assert!(ratio >= 4.5, "{}: {name}: {ratio:.2}:1", id.as_str());
+// The top bar over the undimmed wallpaper is measured on real captures, with the text shadow:
+// tools/lume-desktop/tests/legibility.rs.
+
+/// (shadow layers, plain glyphs) drawn inside `area`: the shadow layers are the black glyph quads.
+fn shadow_and_plain_glyphs(list: &DisplayList, area: Rect) -> (usize, usize) {
+    let mut counts = (0, 0);
+    for cmd in list.cmds() {
+        if let crate::render::Cmd::Glyph(g) = cmd {
+            let (x, y) = g.dest.center();
+            if x < area.x || x > area.right() || y < area.y || y > area.bottom() {
+                continue;
+            }
+            let c = g.color;
+            if c.r == 0 && c.g == 0 && c.b == 0 {
+                counts.0 += 1;
+            } else {
+                counts.1 += 1;
+            }
         }
+    }
+    counts
+}
+
+fn rect_shadows_in(list: &DisplayList, area: Rect) -> usize {
+    list.cmds()
+        .iter()
+        .filter(|c| {
+            matches!(c, crate::render::Cmd::Rect(r)
+                if area.intersects(&r.rect) && matches!(r.kind, crate::render::RectKind::Shadow { .. }))
+        })
+        .count()
+}
+
+#[test]
+fn the_top_bar_casts_the_text_shadow_only_over_a_bright_wallpaper_on_home() {
+    let bar = Rect::new(0.0, 0.0, 1280.0, 90.0);
+
+    // The Aurora is dark behind the bar: no shadow at all, the texts are drawn as they are.
+    let mut rig = Rig::new();
+    rig.advance(1000);
+    assert_eq!(
+        rig.app.config.wallpaper,
+        crate::wallpaper::WallpaperId::Aurora
+    );
+    let (shadows, plain) = shadow_and_plain_glyphs(&rig.frame(), bar);
+    assert!(plain > 10, "{plain} glyphs in the bar");
+    assert_eq!(shadows, 0);
+    assert_eq!(rect_shadows_in(&rig.frame(), bar), 0);
+
+    // A bright picture behind the whole bar: the wordmark, the two tabs, the clock (each text as a
+    // whole) and the gear take one shadow, and the underline a soft shadow too.
+    rig.app.config.wallpaper = crate::wallpaper::WallpaperId::GlassFacade;
+    rig.app.backdrop = Some(crate::wallpaper::backdrop::Backdrop::uniform(
+        crate::wallpaper::WallpaperId::GlassFacade,
+        0.9,
+    ));
+    rig.advance(100);
+    let list = rig.frame();
+    let (shadows, _) = shadow_and_plain_glyphs(&list, bar);
+    assert_eq!(shadows, 5);
+    assert_eq!(
+        rect_shadows_in(&list, Rect::new(0.0, 60.0, 1280.0, 12.0)),
+        1
+    );
+
+    // The Apps screen dims the wallpaper: its bar has no shadow.
+    rig.press_all(&[Key::Up, Key::Right]);
+    rig.advance(1000);
+    assert_eq!(rig.app.screen(), &Screen::Main(Tab::Apps));
+    let list = rig.frame();
+    let (shadows, plain) = shadow_and_plain_glyphs(&list, bar);
+    assert!(plain > 10);
+    assert_eq!(shadows, 0);
+    assert_eq!(rect_shadows_in(&list, bar), 0);
+}
+
+#[test]
+fn the_text_shadow_takes_little_of_the_atlas_and_never_rebuilds_it_twice_in_a_row() {
+    use crate::home::config::{FrameClock, FrameSettings};
+    for locale in ["pt-BR", "ru"] {
+        let mut rig = Rig::at(1920, 1080, locale);
+        let packages: Vec<String> = rig
+            .app
+            .catalog
+            .apps()
+            .iter()
+            .take(12)
+            .map(|a| a.package.clone())
+            .collect();
+        rig.app.config.favorites = packages;
+        // A bright picture everywhere, so every text over it takes the full shadow.
+        rig.app.config.wallpaper = crate::wallpaper::WallpaperId::GlassFacade;
+        rig.app.backdrop = Some(crate::wallpaper::backdrop::Backdrop::uniform(
+            crate::wallpaper::WallpaperId::GlassFacade,
+            0.9,
+        ));
+        rig.app.config.frame = FrameSettings {
+            clock: FrameClock::Fixed,
+            date: true,
+            ..FrameSettings::default()
+        };
+        let mut previous_rebuilt = false;
+        let mut check = |rig: &mut Rig, what: &str| {
+            let shadow = rig.text.shadow_fraction();
+            assert!(
+                shadow <= 0.10,
+                "{locale}, {what}: the shadow layers take {:.1}% of the atlas",
+                shadow * 100.0
+            );
+            assert!(
+                !(previous_rebuilt && rig.rebuilt),
+                "{locale}, {what}: the atlas was rebuilt in two frames in a row"
+            );
+            previous_rebuilt = rig.rebuilt;
+            shadow
+        };
+        // The Home screen, the focus walking the dock (every favorite's name).
+        rig.press(Key::Home);
+        rig.advance(1000);
+        check(&mut rig, "home");
+        for _ in 0..12 {
+            rig.press(Key::Right);
+            rig.advance(300);
+            check(&mut rig, "dock");
+        }
+        // The picture frame through a year of times and dates: every digit, weekday and month.
+        rig.app.force_frame();
+        let start = rig.app.clock.unix_secs;
+        let mut peak = 0.0f32;
+        for step in 0..120u64 {
+            rig.app.clock.unix_secs = start + step * (3 * 86_400 + 3_600 + 7 * 60);
+            rig.advance(1000);
+            peak = peak.max(check(&mut rig, "frame"));
+        }
+        eprintln!(
+            "{locale}: atlas {}x{} used {:.1}%, shadow layers at most {:.1}% of the maximum",
+            rig.text.atlas().width(),
+            rig.text.atlas().height(),
+            rig.text.atlas().used_fraction() * 100.0,
+            peak * 100.0
+        );
     }
 }
 
@@ -4625,8 +4739,10 @@ mod nav_modes {
         rig.press(Key::Down);
         assert_eq!(rig.app.effective_accent(), AccentColor::Emerald);
 
-        // Verify all 10 swatches are on the 4-unit ruler and right-aligned to x = 1160.
+        // Verify all 11 swatches are on the 4-unit ruler and span x = 600..1160.
         let rows = rig.app.focus.rows();
+        assert_eq!(rows[1].items.len(), 11);
+        assert_eq!(rows[1].items[0].rect.x, 600.0);
         let last_swatch = rows[1].items.last().unwrap().rect;
         assert_eq!(last_swatch.right(), 1160.0);
         for item in &rows[1].items {
@@ -4637,6 +4753,41 @@ mod nav_modes {
                 ("swatch.h", item.rect.h),
             ]);
         }
+    }
+
+    #[test]
+    fn editor_gray_sits_between_white_and_black_and_is_saved() {
+        use crate::theme::AccentColor;
+
+        let mut rig = Rig::new();
+        open_editor(&mut rig);
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE));
+        // Blue is index 0: eight steps right reach White, then Gray, then Black (the last).
+        rig.press_all(&[Key::Right; 8]);
+        assert_eq!(rig.app.effective_accent(), AccentColor::White);
+        rig.press(Key::Right);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE + 9));
+        assert_eq!(rig.app.effective_accent(), AccentColor::Gray);
+        assert_eq!(
+            rig.app.active_accent().primary,
+            crate::theme::Color::rgb(0x9A, 0xA0, 0xA6)
+        );
+        rig.press(Key::Right);
+        assert_eq!(rig.app.effective_accent(), AccentColor::Black);
+        rig.press(Key::Right);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE + 10));
+        rig.press(Key::Left);
+        assert_eq!(rig.app.effective_accent(), AccentColor::Gray);
+        assert_eq!(rig.press(Key::Ok), [Effect::SaveConfig]);
+        assert_eq!(rig.app.config.accent_color, AccentColor::Gray);
+        let path = std::env::temp_dir().join(format!("lume-gray-{}.v1", std::process::id()));
+        rig.app.config.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let loaded = crate::home::config::HomeConfig::load(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.contains("accent_color=gray"), "{text}");
+        assert_eq!(loaded.accent_color, AccentColor::Gray);
     }
 
     #[test]

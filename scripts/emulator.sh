@@ -6,7 +6,7 @@
 #   scripts/emulator.sh start [--avd NAME] [--no-window] [--gpu MODE]
 #   scripts/emulator.sh stop
 #   scripts/emulator.sh status
-#   scripts/emulator.sh install [debug|release]
+#   scripts/emulator.sh install [debug|release] [--clean]   (--clean: uninstall first, losing the settings)
 #   scripts/emulator.sh screenshot [FILE.png]
 #   scripts/emulator.sh resolution [1080p|720p|WIDTHxHEIGHT] [DENSITY]
 #   scripts/emulator.sh key [up|down|left|right|ok|back|home|menu]
@@ -126,7 +126,15 @@ cmd_status() {
 }
 
 cmd_install() {
-    local variant="${1:-debug}"
+    local variant="debug"
+    local clean=()
+    for arg in "$@"; do
+        case "${arg}" in
+            debug | release) variant="${arg}" ;;
+            --clean) clean=(--clean) ;;
+            *) echo "usage: scripts/emulator.sh install [debug|release] [--clean]" >&2; exit 2 ;;
+        esac
+    done
     local serial
     serial="$(get_target_serial)"
 
@@ -153,10 +161,7 @@ cmd_install() {
         fi
     fi
 
-    echo "Installing ${apk_path} on ${serial}..."
-    adb -s "${serial}" install -r "${apk_path}"
-    echo "Setting Lume as default launcher..."
-    adb -s "${serial}" shell cmd package set-home-activity app.lume.tv/.LumeActivity
+    "${REPO_ROOT}/scripts/tv-install.sh" "${serial}" "${apk_path}" "${clean[@]}"
     echo "Launching LumeActivity..."
     adb -s "${serial}" shell am start -n app.lume.tv/.LumeActivity
     echo "Done."
@@ -250,7 +255,8 @@ Commands:
   start [--avd NAME] [--gpu MODE] [--no-window]  Start emulator and wait for boot
   stop                                           Stop running emulator instance
   status                                         Show emulator status, API level, and resolution
-  install [debug|release]                        Install APK and set Lume as home launcher
+  install [debug|release] [--clean]              Install APK over the old one (keeps settings)
+                                                 and set Lume as home; --clean uninstalls first
   screenshot [FILE.png]                          Capture PNG screenshot from emulator
   resolution [1080p|720p|reset|WxH] [DENSITY]    Change display resolution on-the-fly
   key [up|down|left|right|ok|back|home|menu]     Simulate remote control keypress
