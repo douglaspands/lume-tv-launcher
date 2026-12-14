@@ -66,6 +66,10 @@ impl Color {
     }
 }
 
+/// Support gray (`#5F6368`): focused fill on light cards for the light accents (`White`, `Gray`),
+/// which would vanish on `--menu-surface`; paired with light text (`#F1F4F9`, 5.5:1).
+pub const SUPPORT_GRAY: Color = Color::rgb(0x5F, 0x63, 0x68);
+
 /// Curated accent color presets for `--primary` and the matching Splash screen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AccentColor {
@@ -79,6 +83,7 @@ pub enum AccentColor {
     Violet,
     Red,
     White,
+    Gray,
     Black,
 }
 
@@ -101,7 +106,7 @@ pub struct AccentPalette {
 
 impl AccentColor {
     /// All curated accent presets in display order.
-    pub const ALL: [AccentColor; 10] = [
+    pub const ALL: [AccentColor; 11] = [
         AccentColor::Blue,
         AccentColor::Aurora,
         AccentColor::Emerald,
@@ -111,6 +116,7 @@ impl AccentColor {
         AccentColor::Violet,
         AccentColor::Red,
         AccentColor::White,
+        AccentColor::Gray,
         AccentColor::Black,
     ];
 
@@ -125,6 +131,7 @@ impl AccentColor {
             AccentColor::Violet => "violet",
             AccentColor::Red => "red",
             AccentColor::White => "white",
+            AccentColor::Gray => "gray",
             AccentColor::Black => "black",
         }
     }
@@ -141,6 +148,7 @@ impl AccentColor {
             "violet" => Some(AccentColor::Violet),
             "red" => Some(AccentColor::Red),
             "white" => Some(AccentColor::White),
+            "gray" => Some(AccentColor::Gray),
             "black" => Some(AccentColor::Black),
             _ => None,
         }
@@ -205,6 +213,12 @@ impl AccentColor {
                 Color::rgb(0x14, 0x16, 0x19),
                 "#F1F4F9",
             ),
+            AccentColor::Gray => (
+                Color::rgb(0x9A, 0xA0, 0xA6),
+                DARK_ON_PRIMARY,
+                Color::rgb(0x12, 0x14, 0x16),
+                "#9AA0A6",
+            ),
             AccentColor::Black => (
                 Color::rgb(0x11, 0x15, 0x1A),
                 LIGHT_ON_PRIMARY,
@@ -214,7 +228,7 @@ impl AccentColor {
         };
 
         let (menu_focus_bg, menu_focus_fg) = match self {
-            AccentColor::White => (Color::rgb(0x1D, 0x27, 0x30), LIGHT_ON_PRIMARY),
+            AccentColor::White | AccentColor::Gray => (SUPPORT_GRAY, LIGHT_ON_PRIMARY),
             _ => (primary, on_primary),
         };
 
@@ -246,6 +260,7 @@ impl AccentColor {
             AccentColor::Violet => StringId::AccentViolet,
             AccentColor::Red => StringId::AccentRed,
             AccentColor::White => StringId::AccentWhite,
+            AccentColor::Gray => StringId::AccentGray,
             AccentColor::Black => StringId::AccentBlack,
         }
     }
@@ -1366,7 +1381,7 @@ mod tests {
     #[test]
     fn accent_color_round_trips_all_presets() {
         assert_eq!(AccentColor::default(), AccentColor::Blue);
-        assert_eq!(AccentColor::ALL.len(), 10);
+        assert_eq!(AccentColor::ALL.len(), 11);
         let mut string_ids = Vec::with_capacity(AccentColor::ALL.len());
         for accent in AccentColor::ALL {
             assert_eq!(AccentColor::from_str(accent.as_str()), Some(accent));
@@ -1476,10 +1491,23 @@ mod tests {
             &white.menu_button_danger,
         ] {
             let style = white.resolve(menu_component, StateFlags::FOCUS);
-            assert_eq!(
-                style.background,
-                Some(Paint::Solid(Color::rgb(0x1D, 0x27, 0x30)))
-            );
+            assert_eq!(style.background, Some(Paint::Solid(SUPPORT_GRAY)));
+            assert_eq!(style.color, Color::rgb(0xF1, 0xF4, 0xF9));
+        }
+
+        let gray = Theme::for_accent(AccentColor::Gray);
+        let gp = AccentColor::Gray.palette();
+        assert_eq!(gp.primary, Color::rgb(0x9A, 0xA0, 0xA6));
+        assert_eq!(gp.on_primary, Color::rgb(0x0C, 0x17, 0x1F));
+        assert_eq!(gp.contrast_ring, None);
+        for component in [&gray.button, &gray.settings_item] {
+            let style = gray.resolve(component, StateFlags::FOCUS);
+            assert_eq!(style.background, Some(Paint::Solid(gp.primary)));
+            assert_eq!(style.color, gp.on_primary);
+        }
+        for menu_component in [&gray.menu_item, &gray.menu_button, &gray.menu_button_danger] {
+            let style = gray.resolve(menu_component, StateFlags::FOCUS);
+            assert_eq!(style.background, Some(Paint::Solid(SUPPORT_GRAY)));
             assert_eq!(style.color, Color::rgb(0xF1, 0xF4, 0xF9));
         }
 

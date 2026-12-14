@@ -214,6 +214,9 @@ mod tests {
                 "{accent:?}: missing --on-primary: {on_primary_hex}"
             );
         }
+        let gray = render("en", AccentColor::Gray);
+        assert!(gray.contains("--primary: #9AA0A6;"));
+        assert!(gray.contains("--on-primary: #0C171F;"));
     }
 
     #[test]

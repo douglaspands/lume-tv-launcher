@@ -995,7 +995,7 @@ fn editor_fits_six_cards_per_line_with_no_horizontal_overflow() {
         rows[0].items.len(),
         crate::wallpaper::WallpaperId::ALL.len() + 1
     );
-    // Row 1 is the 10 accent color swatches
+    // Row 1 is the 11 accent color swatches
     assert_eq!(rows[1].items.len(), crate::theme::AccentColor::ALL.len());
     assert_eq!(rows[1].items[0].id, ACCENT_BASE);
     // Row 2 is Level 1 navigation (Com abas | Sem abas)
@@ -4625,8 +4625,10 @@ mod nav_modes {
         rig.press(Key::Down);
         assert_eq!(rig.app.effective_accent(), AccentColor::Emerald);
 
-        // Verify all 10 swatches are on the 4-unit ruler and right-aligned to x = 1160.
+        // Verify all 11 swatches are on the 4-unit ruler and span x = 600..1160.
         let rows = rig.app.focus.rows();
+        assert_eq!(rows[1].items.len(), 11);
+        assert_eq!(rows[1].items[0].rect.x, 600.0);
         let last_swatch = rows[1].items.last().unwrap().rect;
         assert_eq!(last_swatch.right(), 1160.0);
         for item in &rows[1].items {
@@ -4720,6 +4722,41 @@ mod nav_modes {
         assert_eq!(rig.app.config.tabs_align, TabsAlign::Left);
         assert_eq!(rig.app.config.tabless_mode, TablessMode::Slide);
         assert_eq!(rig.app.config.all_apps_dock_index, None);
+    }
+
+    #[test]
+    fn editor_gray_sits_between_white_and_black_and_is_saved() {
+        use crate::theme::AccentColor;
+
+        let mut rig = Rig::new();
+        open_editor(&mut rig);
+        rig.press(Key::Down);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE));
+        // Blue is index 0: eight steps right reach White, then Gray, then Black (the last).
+        rig.press_all(&[Key::Right; 8]);
+        assert_eq!(rig.app.effective_accent(), AccentColor::White);
+        rig.press(Key::Right);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE + 9));
+        assert_eq!(rig.app.effective_accent(), AccentColor::Gray);
+        assert_eq!(
+            rig.app.active_accent().primary,
+            crate::theme::Color::rgb(0x9A, 0xA0, 0xA6)
+        );
+        rig.press(Key::Right);
+        assert_eq!(rig.app.effective_accent(), AccentColor::Black);
+        rig.press(Key::Right);
+        assert_eq!(rig.focused(), Some(ACCENT_BASE + 10));
+        rig.press(Key::Left);
+        assert_eq!(rig.app.effective_accent(), AccentColor::Gray);
+        assert_eq!(rig.press(Key::Ok), [Effect::SaveConfig]);
+        assert_eq!(rig.app.config.accent_color, AccentColor::Gray);
+        let path = std::env::temp_dir().join(format!("lume-gray-{}.v1", std::process::id()));
+        rig.app.config.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let loaded = crate::home::config::HomeConfig::load(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.contains("accent_color=gray"), "{text}");
+        assert_eq!(loaded.accent_color, AccentColor::Gray);
     }
 
     #[test]

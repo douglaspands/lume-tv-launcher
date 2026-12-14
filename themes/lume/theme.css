@@ -140,6 +140,9 @@
   /* Danger on the light card (the reserved-key warning, the "Restore" button). --danger-fg is only
      for dark surfaces. */
   --menu-danger: #BA1A1A; /* error T40 */
+  /* Support gray #5F6368 with light text #F1F4F9 (5.5:1): the focused fill on this card when the
+     accent is White or Gray, which would vanish on it. A palette pair in theme.rs (SUPPORT_GRAY),
+     not a token. */
 
   /* Material Design 3 color roles, as aliases of the tokens above. The screens keep the lume names;
      a new component picks its color by the M3 role. */
