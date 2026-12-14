@@ -123,6 +123,7 @@ impl LumeApp {
 
         self.fade_tab_content(p);
         let progress = |id: u32| self.focus_progress(id);
+        let backdrop = |rect: Rect| self.shadow_strength(rect);
         TopBar {
             tabs: &tabs,
             active: Tab::Home,
@@ -132,6 +133,9 @@ impl LumeApp {
             clock: &self.clock,
             inputs: self.inputs_available,
             focus: &progress,
+            backdrop: &backdrop,
+            // The Home screen shows the wallpaper undimmed.
+            shadow: 1.0,
         }
         .draw(p);
     }
@@ -144,11 +148,14 @@ impl LumeApp {
         let total_w = SLIDE_HINT_ICON + SLIDE_HINT_GAP + text_w;
         let start_x = (CANVAS_WIDTH - total_w) / 2.0;
         let icon_rect = Rect::new(start_x, SLIDE_HINT_TOP, SLIDE_HINT_ICON, SLIDE_HINT_HEIGHT);
-        p.icon(
+        // Over the undimmed wallpaper: icon and text take the text shadow.
+        let shadow = self.shadow_strength(icon_rect);
+        p.icon_shadowed(
             crate::icons::CHEVRON_DOWN,
             icon_rect,
             SLIDE_HINT_ICON,
             vars::TEXT_MUTED,
+            shadow,
         );
         let text_rect = Rect::new(
             start_x + SLIDE_HINT_ICON + SLIDE_HINT_GAP,
@@ -156,7 +163,15 @@ impl LumeApp {
             text_w + 2.0,
             SLIDE_HINT_HEIGHT,
         );
-        p.text_with(&label, text_rect, Align::Start, &style, vars::TEXT_MUTED);
+        p.text.draw_line_shadowed(
+            p.list,
+            &label,
+            text_rect,
+            Align::Start,
+            &style,
+            vars::TEXT_MUTED,
+            self.shadow_strength(text_rect),
+        );
     }
 
     /// Unified Home + Apps screen for `Peek` mode (`tabs_visible = false, tabless_mode = Peek`).
@@ -315,6 +330,7 @@ impl LumeApp {
 
         self.fade_tab_content(p);
         let progress = |id: u32| self.focus_progress(id);
+        let backdrop = |rect: Rect| self.shadow_strength(rect);
         TopBar {
             tabs: &tabs,
             active: Tab::Home,
@@ -324,6 +340,9 @@ impl LumeApp {
             clock: &self.clock,
             inputs: self.inputs_available,
             focus: &progress,
+            backdrop: &backdrop,
+            // Peek dims the wallpaper as the grid comes up; the shadow goes with it.
+            shadow: 1.0 - (self.current_scroll_y() / super::PEEK_DIM_DISTANCE).clamp(0.0, 1.0),
         }
         .draw(p);
     }

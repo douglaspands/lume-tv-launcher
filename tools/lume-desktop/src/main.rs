@@ -22,6 +22,7 @@ fn setup_of(options: &cli::Options) -> Setup {
         favorites: options.favorites,
         frame,
         frame_after_ms: options.frame_after_secs.map(|s| s * 1000),
+        wallpaper: options.wallpaper.clone(),
     }
 }
 

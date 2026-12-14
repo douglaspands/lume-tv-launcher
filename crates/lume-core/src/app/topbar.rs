@@ -127,6 +127,12 @@ pub struct TopBar<'a> {
     pub inputs: bool,
     /// Focus progress (0.0 to 1.0) of the tabs and the gear, by id.
     pub focus: &'a dyn Fn(u32) -> f32,
+    /// How much of the text shadow the bar's texts and icons take (0.0 to 1.0): 1.0 over the
+    /// undimmed wallpaper of the Home screen, 0.0 over the dimmed one of the text screens.
+    pub shadow: f32,
+    /// How bright the wallpaper is behind an area, as the share of the shadow it asks for
+    /// ([`LumeApp::shadow_strength`](super::LumeApp)): the shadow shows only over bright parts.
+    pub backdrop: &'a dyn Fn(Rect) -> f32,
 }
 
 impl TopBar<'_> {
@@ -159,16 +165,28 @@ impl TopBar<'_> {
         focus(tab).max(held).clamp(0.0, 1.0)
     }
 
+    /// The share of the text shadow for something drawn in `rect`.
+    fn shadow_in(&self, rect: Rect) -> f32 {
+        if self.shadow <= 0.0 {
+            0.0
+        } else {
+            self.shadow * (self.backdrop)(rect)
+        }
+    }
+
     pub fn draw(&self, p: &mut Painter) {
         logo::draw_mark(p.list, LOGO, p.primary());
         let wordmark = p.style(|t| &t.brand, StateFlags::NONE);
-        p.text.draw(
-            p.list,
+        let wordmark_style = Painter::text_style(&wordmark);
+        let wordmark_width = p.text.measure("Lume", &wordmark_style);
+        let wordmark_rect = Rect::new(WORDMARK_X, WORDMARK_BASELINE - 24.0, wordmark_width, 30.0);
+        p.text_at(
             "Lume",
             WORDMARK_X,
             WORDMARK_BASELINE,
-            &Painter::text_style(&wordmark),
+            &wordmark_style,
             wordmark.color,
+            self.shadow_in(wordmark_rect),
         );
 
         if self.tabs_visible {
@@ -193,8 +211,8 @@ impl TopBar<'_> {
                 };
                 let (x, width) = self.tabs.text[tab as usize];
                 let text_style = Painter::text_style(&style);
-                p.text
-                    .draw(p.list, label, x, TAB_BASELINE, &text_style, style.color);
+                let shadow = self.shadow_in(self.tabs.rect(tab));
+                p.text_at(label, x, TAB_BASELINE, &text_style, style.color, shadow);
                 let weight = self.underline_weight(tab);
                 if weight > 0.0 {
                     // Primary accent while the focus is in the top bar (the tabs are being
@@ -204,9 +222,22 @@ impl TopBar<'_> {
                         p.primary_on_dark(),
                         self.bar_focus(),
                     );
+                    let line = Rect::new(x - 2.0, 64.0, width + 4.0, vars::TAB_UNDERLINE);
+                    let radius = vars::TAB_UNDERLINE / 2.0;
+                    // The underline takes the text shadow too, so it reads like the label.
+                    if shadow * weight > 0.0 {
+                        let token = vars::TEXT_SHADOW;
+                        p.list.shadow(
+                            line.translate(token.offset_x, token.offset_y)
+                                .grow(token.spread),
+                            radius + token.spread,
+                            fade(token.color, shadow * weight),
+                            token.blur,
+                        );
+                    }
                     p.list.fill(
-                        Rect::new(x - 2.0, 64.0, width + 4.0, vars::TAB_UNDERLINE),
-                        vars::TAB_UNDERLINE / 2.0,
+                        line,
+                        radius,
                         crate::theme::Paint::Solid(fade(color, weight)),
                     );
                 }
@@ -217,25 +248,29 @@ impl TopBar<'_> {
             let progress = (self.focus)(ids::INPUTS);
             let button = p.focus_style(|t| &t.icon_button, progress);
             p.draw_box(self.tabs.inputs, &button);
-            p.icon(icons::INPUTS, self.tabs.inputs, GLYPH, button.color);
+            // The focused button is a filled surface: its icon loses the shadow as it fills.
+            let shadow = self.shadow_in(self.tabs.inputs) * (1.0 - progress);
+            p.icon_shadowed(icons::INPUTS, self.tabs.inputs, GLYPH, button.color, shadow);
         }
 
         let progress = (self.focus)(ids::GEAR);
         let gear = p.focus_style(|t| &t.icon_button, progress);
         p.draw_box(self.tabs.gear, &gear);
-        p.icon(icons::SETTINGS, self.tabs.gear, GLYPH, gear.color);
+        let shadow = self.shadow_in(self.tabs.gear) * (1.0 - progress);
+        p.icon_shadowed(icons::SETTINGS, self.tabs.gear, GLYPH, gear.color, shadow);
 
         let clock_style = p.style(|t| &t.clock, StateFlags::NONE);
         let text_style = Painter::text_style(&clock_style);
         let text = self.clock.text();
         let width = p.text.measure(&text, &text_style);
-        p.text.draw(
-            p.list,
+        let clock_rect = Rect::new(CLOCK_RIGHT - width, WORDMARK_BASELINE - 24.0, width, 30.0);
+        p.text_at(
             &text,
             CLOCK_RIGHT - width,
             WORDMARK_BASELINE,
             &text_style,
             clock_style.color,
+            self.shadow_in(clock_rect),
         );
     }
 }

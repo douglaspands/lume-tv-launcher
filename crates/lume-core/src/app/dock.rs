@@ -656,9 +656,9 @@ impl LumeApp {
             rect.w - padding + 2.0,
             rect.h,
         );
-        let mut text = style;
-        text.color = fade(text.color, amplitude);
-        p.text(label, inner, Align::Center, &text);
+        // Over the wallpaper, without a bubble: the name takes the text shadow, faded with it.
+        let shadow = self.shadow_strength(inner);
+        p.text_line_shadowed(label, inner, Align::Center, &style, amplitude, shadow);
     }
 }
 

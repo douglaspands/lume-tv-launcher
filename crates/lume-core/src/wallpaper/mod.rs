@@ -4,6 +4,7 @@
 //! assets (the APK's `assets/` on Android, the repository on the desktop), not embedded in the
 //! library: the APK carries one copy of each. Sharp stars drawn as points on top when present.
 
+pub mod backdrop;
 pub mod custom;
 
 use crate::i18n::StringId;

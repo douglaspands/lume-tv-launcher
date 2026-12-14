@@ -30,6 +30,8 @@ pub struct Options {
     pub frame_date: bool,
     /// The idle time before the picture frame, in seconds (desktop only).
     pub frame_after_secs: Option<u64>,
+    /// The wallpaper: a catalog id (`aurora`, `glass_facade`...) or a PNG shown as "Minha imagem".
+    pub wallpaper: Option<String>,
 }
 
 impl Options {
@@ -57,7 +59,7 @@ fn parse_frame_clock(value: &str) -> Result<(FrameClock, Option<FrameClockPositi
 }
 
 pub const USAGE: &str = "\
-usage: lume-desktop [--size WxH] [--locale TAG] [--pseudo-locale] [--keys LIST] [--favorites N] [--splash MS] [--image FILE.png] [--frame-clock MODE[:POS]] [--frame-date] [--frame-after-secs N] [--screenshot SCREEN FILE.png]
+usage: lume-desktop [--size WxH] [--locale TAG] [--pseudo-locale] [--keys LIST] [--favorites N] [--splash MS] [--image FILE.png] [--frame-clock MODE[:POS]] [--frame-date] [--frame-after-secs N] [--wallpaper ID|FILE.png] [--screenshot SCREEN FILE.png]
 
   --size WxH               surface size, e.g. 1280x720 (default) or 1920x1080
   --locale TAG             language to show, e.g. pt-BR or en
@@ -71,6 +73,8 @@ usage: lume-desktop [--size WxH] [--locale TAG] [--pseudo-locale] [--keys LIST] 
   --frame-clock MODE[:POS] picture frame clock: hidden, fixed or cycle; POS tl, tr, c, bl or br
   --frame-date             show the date under the picture frame clock
   --frame-after-secs N     start the picture frame after N idle seconds (desktop only)
+  --wallpaper ID|FILE.png  the wallpaper: aurora, mountain_stars, mirror_lake, misty_forest,
+                           glass_facade, synthwave_grid, or a 1920x1080 PNG as Minha imagem
   --screenshot SCREEN FILE render SCREEN to a PNG file and exit (SCREEN frame: the picture frame)
 ";
 
@@ -89,6 +93,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
         frame_clock: None,
         frame_date: false,
         frame_after_secs: None,
+        wallpaper: None,
     };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -135,6 +140,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                 options.frame_clock = Some(parse_frame_clock(&value("--frame-clock")?)?)
             }
             "--frame-date" => options.frame_date = true,
+            "--wallpaper" => options.wallpaper = Some(value("--wallpaper")?),
             "--frame-after-secs" => {
                 let secs = value("--frame-after-secs")?;
                 options.frame_after_secs = Some(
@@ -217,6 +223,19 @@ mod tests {
         assert!(parse_args(&["--frame-clock", "spin"]).is_err());
         assert!(parse_args(&["--frame-clock", "fixed:middle"]).is_err());
         assert!(parse_args(&["--frame-after-secs", "0"]).is_err());
+    }
+
+    #[test]
+    fn wallpaper_option() {
+        assert_eq!(
+            parse_args(&["--wallpaper", "glass_facade"])
+                .unwrap()
+                .wallpaper
+                .as_deref(),
+            Some("glass_facade")
+        );
+        assert_eq!(parse_args(&[]).unwrap().wallpaper, None);
+        assert!(parse_args(&["--wallpaper"]).is_err());
     }
 
     #[test]

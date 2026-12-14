@@ -816,9 +816,9 @@ mod tests {
         let shadow = vars::TEXT_SHADOW;
         assert_eq!(
             (shadow.offset_x, shadow.offset_y, shadow.blur, shadow.spread),
-            (0.0, 2.0, 12.0, 0.0)
+            (0.0, 1.0, 6.0, 1.0)
         );
-        assert_eq!(shadow.color, Color::rgba(0, 0, 0, 153));
+        assert_eq!(shadow.color, Color::rgba(0, 0, 0, 115));
         assert_eq!(vars::FRAME_FADE_OUT.duration_ms, 450.0);
         assert_eq!(
             vars::FRAME_FADE_OUT.curve,

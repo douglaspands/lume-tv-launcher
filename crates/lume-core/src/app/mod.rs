@@ -255,6 +255,9 @@ pub struct LumeApp {
     screen: Screen,
     /// Whether the system has a TV inputs panel: the top bar shows its button only then.
     pub inputs_available: bool,
+    /// How bright the wallpaper is behind the texts drawn over it (the text shadow follows it),
+    /// read again when the wallpaper changes.
+    backdrop: Option<crate::wallpaper::backdrop::Backdrop>,
     editor: editor::EditorState,
     pub keymap: keymap::KeyMapState,
     /// The context menu, while it is open or fading out.
@@ -370,6 +373,7 @@ impl LumeApp {
             clock,
             screen: Screen::Main(Tab::Home),
             inputs_available: false,
+            backdrop: None,
             editor: editor::EditorState::default(),
             keymap: keymap::KeyMapState::default(),
             context_menu: None,
@@ -1205,6 +1209,9 @@ impl LumeApp {
                 _ => (self.config.wallpaper, 1.0),
             };
             p.wallpaper_at(wallpaper, dim_amount, self.wallpaper_reveal());
+            if !self.backdrop.as_ref().is_some_and(|b| b.is_for(wallpaper)) {
+                self.backdrop = Some(crate::wallpaper::backdrop::Backdrop::of(wallpaper));
+            }
         }
         self.content_start = p.list.len();
         self.bar_start = None;
@@ -1497,5 +1504,16 @@ impl LumeApp {
             }
             Some(_) => {}
         }
+    }
+}
+
+impl LumeApp {
+    /// How much of the text shadow a text drawn over the wallpaper in `rect` takes (0.0 to 1.0):
+    /// none over a dark part of the picture, the full shadow over a bright one (see
+    /// [`Backdrop::shadow_strength`](crate::wallpaper::backdrop::Backdrop::shadow_strength)).
+    pub(crate) fn shadow_strength(&self, rect: Rect) -> f32 {
+        self.backdrop
+            .as_ref()
+            .map_or(1.0, |backdrop| backdrop.shadow_strength(rect))
     }
 }
